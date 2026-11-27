@@ -1,0 +1,1 @@
+{"$schema":"https://cdn.jsdelivr.net/gh/clshortfuse/renodx/renodx-metadata-schema.json","id":"sonar","title":"S.O.N.A.R. - Submarine Operators Not Actually Ready","status":"experimental","deploy":{"steam_appid":4096830,"game_exe":"SONAR.exe","api":"d3d11","architecture":"x64"}}
