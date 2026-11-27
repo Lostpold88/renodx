@@ -87,7 +87,8 @@ void main() {
         textureLod(noise_texture, (grain_position / _541.g_cbComposite._vfGrainSize.x) + float2(_541.g_cbComposite._vfGrainIrregularityU.x, _541.g_cbComposite._vfGrainIrregularityV.x), 0.0).x,
         textureLod(noise_texture, (grain_position / _541.g_cbComposite._vfGrainSize.y) + float2(_541.g_cbComposite._vfGrainIrregularityU.y, _541.g_cbComposite._vfGrainIrregularityV.y), 0.0).x,
         textureLod(noise_texture, (grain_position / _541.g_cbComposite._vfGrainSize.z) + float2(_541.g_cbComposite._vfGrainIrregularityU.z, _541.g_cbComposite._vfGrainIrregularityV.z), 0.0).x);
-    color = max(color + ((_541.g_cbComposite._vfGrainIntensity.w * ((2.0 * grain_noise) - 1.0)) * (color * (_541.g_cbComposite._vfGrainIntensity.xyz + _541.g_cbComposite._vfGrainBlack.xyz))), float3(0.0));
+    // CUSTOM: Grain strength slider, 1.0 is the game's own intensity.
+    color = max(color + ((_541.g_cbComposite._vfGrainIntensity.w * CUSTOM_FILM_GRAIN * ((2.0 * grain_noise) - 1.0)) * (color * (_541.g_cbComposite._vfGrainIntensity.xyz + _541.g_cbComposite._vfGrainBlack.xyz))), float3(0.0));
   }
 
   // Per-channel 1D grade in log space, nearly linear gains with a mild toe.
@@ -114,8 +115,12 @@ void main() {
   }
 
   // CUSTOM: Native look is scaled in from the ungraded scene, 1.0 is the original grade.
+  // Keep negative BT.709 components (DCI-P3/BT.2020 colors from ColorGrading.Saturation > 1.0)
+  // for PsychoV-35 by clamping in BT.2020 instead of BT.709.
   const bool use_psychov = (RENODX_TONE_MAP_TYPE == RENODX_TONE_MAP_TYPE_PSYCHOV35) && (mire.x == 0);
-  float3 mapped = max(graded, float3(0.0));
+  float3 mapped = use_psychov
+      ? renodx::color::bt709::from::BT2020(max(renodx::color::bt2020::from::BT709(graded), float3(0.0)))
+      : max(graded, float3(0.0));
   if (use_psychov) {
     mapped = lerp(color, mapped, RENODX_COLOR_GRADE_STRENGTH);
   }

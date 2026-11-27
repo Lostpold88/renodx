@@ -19,6 +19,7 @@ struct ShaderInjectData {
   float gamma_correction;
   float psychov_cone_response;
   float custom_gamut_expansion;
+  float custom_film_grain;
 };
 
 #ifndef __cplusplus
@@ -46,6 +47,7 @@ PushData gPush;
 #define RENODX_COLOR_GRADE_STRENGTH     shader_injection.color_grade_strength
 #define RENODX_PSYCHOV_CONE_RESPONSE    shader_injection.psychov_cone_response
 #define CUSTOM_GAMUT_EXPANSION          shader_injection.custom_gamut_expansion
+#define CUSTOM_FILM_GRAIN               shader_injection.custom_film_grain
 
 #define RENODX_SWAP_CHAIN_CLAMP_COLOR_SPACE    renodx::color::convert::COLOR_SPACE_BT2020
 #define RENODX_SWAP_CHAIN_ENCODING             ENCODING_PQ

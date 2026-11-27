@@ -152,13 +152,23 @@ renodx::utils::settings::Settings settings = {
     new renodx::utils::settings::Setting{
         .key = "ColorGradeGamutExpansion",
         .binding = &shader_injection.custom_gamut_expansion,
-        .default_value = 20.f,
+        .default_value = 10.f,
         .label = "Gamut Expansion",
         .section = "Color Grading",
         .tooltip = "Expands saturated colors toward BT.2020. 0 keeps the game's BT.709 colors.",
         .max = 100.f,
         .is_enabled = []() { return shader_injection.tone_map_type == RENODX_TONE_MAP_TYPE_PSYCHOV35; },
         .parse = [](float value) { return value * 0.02f; },
+    },
+    new renodx::utils::settings::Setting{
+        .key = "FilmGrain",
+        .binding = &shader_injection.custom_film_grain,
+        .default_value = 0.f,
+        .label = "Film Grain",
+        .section = "Color Grading",
+        .tooltip = "Scales the game's film grain. 100 is the game's own strength, 0 removes it.",
+        .max = 200.f,
+        .parse = [](float value) { return value * 0.01f; },
     },
     new renodx::utils::settings::Setting{
         .key = "ColorGradeScene",
@@ -205,6 +215,7 @@ void OnPresetOff() {
       {"ColorGradeSaturation", 50.f},
       {"ColorGradeBlowout", 0.f},
       {"ColorGradeGamutExpansion", 0.f},
+      {"FilmGrain", 100.f},
       {"ColorGradeScene", 100.f},
   });
 }
