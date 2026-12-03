@@ -22,10 +22,10 @@
 namespace {
 
 renodx::mods::shader::CustomShaders custom_shaders = {
-    CustomShaderEntry(0xD3AB43C5),
-    CustomShaderEntry(0xEC4F5B31),
-    CustomShaderEntry(0x761F2034),
-    CustomShaderEntry(0xEF77ACDB),
+    CustomShaderEntry(0x733E2769),
+    CustomShaderEntry(0x016764B2),
+    CustomShaderEntry(0xBB59102A),
+    CustomShaderEntry(0x533E517E),
     CustomShaderEntry(0xB22FC2D3),
 };
 

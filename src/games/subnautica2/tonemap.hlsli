@@ -8,7 +8,7 @@
 #include "./common.hlsli"
 
 cbuffer cb0 : register(b0) {
-  float4 cb0[64];
+  float4 cb0[65];
 };
 
 cbuffer cb1 : register(b1) {
@@ -22,18 +22,18 @@ float3 SampleBloomWithDirt(
     SamplerState dirt_sampler,
     float2 uv,
     float2 dirt_position) {
-  const float2 bloom_uv = clamp(cb0[37].xy * uv + cb0[37].zw, cb0[38].xy, cb0[38].zw);
+  const float2 bloom_uv = clamp(cb0[38].xy * uv + cb0[38].zw, cb0[39].xy, cb0[39].zw);
   const float3 bloom = bloom_texture.Sample(bloom_sampler, bloom_uv).rgb;
 
-  const float2 dirt_ndc = cb0[60].zw * dirt_position + cb0[60].xy;
+  const float2 dirt_ndc = cb0[61].zw * dirt_position + cb0[61].xy;
   const float3 dirt = dirt_texture.Sample(dirt_sampler, float2(dirt_ndc.x * 0.5f + 0.5f, 0.5f - dirt_ndc.y * 0.5f)).rgb;
-  return (cb0[57].xyz * dirt + 1.f) * bloom;
+  return (cb0[58].xyz * dirt + 1.f) * bloom;
 }
 
 float ComputeVignette(float2 vignette_position) {
-  if (cb0[59].x <= 0.f) return 1.f;
+  if (cb0[60].x <= 0.f) return 1.f;
 
-  const float2 scaled = cb0[59].x * vignette_position;
+  const float2 scaled = cb0[60].x * vignette_position;
   const float falloff = 1.f / (dot(scaled, scaled) + 1.f);
   return falloff * falloff;
 }
@@ -47,16 +47,16 @@ float4 GradeWithLut(
     SamplerState lut_sampler,
     out float luma) {
   const float3 lut_input = saturate(log2(untonemapped + LUT_LOG_OFFSET) * LUT_LOG_SCALE + LUT_LOG_BIAS);
-  const float3 lut_coord = lut_input * cb0[62].z + cb0[62].w;
+  const float3 lut_coord = lut_input * cb0[63].z + cb0[63].w;
   float3 color = lut.Sample(lut_sampler, lut_coord).rgb * LUT_OUTPUT_SCALE;
   luma = dot(color, float3(0.299f, 0.587f, 0.114f));
 
   if (RENODX_TONE_MAP_TYPE != 0.f) {
     // RenoDX: replace the vanilla clipped LUT output with the HDR tonemap; no dither on the float output
-    color = ToneMapLut(untonemapped, color, lut, lut_sampler, cb0[62].zw);
+    color = ToneMapLut(untonemapped, color, lut, lut_sampler, cb0[63].zw);
   } else {
     const float noise = frac(sin(noise_seed.w * 543.31f + noise_seed.z) * 493013.f) * 2.f - 1.f;
-    color += (sign(noise) - sign(noise) * sqrt(saturate(1.f - abs(noise)))) * cb0[63].y;
+    color += (sign(noise) - sign(noise) * sqrt(saturate(1.f - abs(noise)))) * cb0[64].y;
   }
 
   return float4(color, 0.f);

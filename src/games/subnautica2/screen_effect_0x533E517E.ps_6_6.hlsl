@@ -93,23 +93,23 @@ float4 main(noperspective float4 position : SV_Position, linear float4 texcoord 
   const float ripple_strength = max(abs(edge_ripple.x), abs(edge_ripple.y)) * fade_fast;
   const float ripple_blend = saturate(ripple_strength * 8.f);
   const float2 ripple = (ripple_blend * (edge_ripple - pattern_ripple)) + pattern_ripple;
-  const float ripple_lit = dot(ripple.x * cb1[16].xyz + ripple.y * cb1[17].xyz, cb1[182].xyz);
+  const float ripple_lit = dot(ripple.x * cb1[16].xyz + ripple.y * cb1[17].xyz, cb1[183].xyz);
 
   // Reflection of the sky
   const float3 view_direction = -(orthographic ? -cb1[73].xyz : (rsqrt(dot(view_position, view_position)) * view_position));
   float3 sky = 0.f;
-  if (cb1[204].w != 0.f || (asint(cb1[321].x) & 8) != 0) {
-    float planet_height = cb1[194].w;
+  if (cb1[205].w != 0.f || (asint(cb1[322].x) & 8) != 0) {
+    float planet_height = cb1[195].w;
     if (orthographic) {
       const float w = (cb1[47].w + cb1[46].w) + (position.y * cb1[45].w + cb1[44].w * position.x);
-      planet_height = cb1[197].z * ((cb1[37].y + (((cb1[47].z + cb1[46].z) + (position.y * cb1[45].z + cb1[44].z * position.x)) / w)) + cb1[194].w)
-                      + cb1[197].y * (((cb1[47].y + cb1[46].y) + (position.y * cb1[45].y + cb1[44].y * position.x)) / w)
-                      + cb1[197].x * ((((position.y * cb1[45].x + cb1[44].x * position.x) + cb1[46].x) + cb1[47].x) / w);
+      planet_height = cb1[198].z * ((cb1[37].y + (((cb1[47].z + cb1[46].z) + (position.y * cb1[45].z + cb1[44].z * position.x)) / w)) + cb1[195].w)
+                      + cb1[198].y * (((cb1[47].y + cb1[46].y) + (position.y * cb1[45].y + cb1[44].y * position.x)) / w)
+                      + cb1[198].x * ((((position.y * cb1[45].x + cb1[44].x * position.x) + cb1[46].x) + cb1[47].x) / w);
     }
     const float radius = planet_height * 9.999999747378752e-06f;
-    const float3 sky_direction = float3(dot(cb1[195].xyz, view_direction), dot(cb1[196].xyz, view_direction), dot(cb1[197].xyz, view_direction));
+    const float3 sky_direction = float3(dot(cb1[196].xyz, view_direction), dot(cb1[197].xyz, view_direction), dot(cb1[198].xyz, view_direction));
     const float horizon_b = sky_direction.z * radius * 2.f;
-    const float horizon_c = radius * radius - cb1[200].z * cb1[200].z;
+    const float horizon_c = radius * radius - cb1[201].z * cb1[201].z;
     const float discriminant = (horizon_b * horizon_b) - ((dot(sky_direction, sky_direction) * 4.f) * horizon_c);
     bool hits_planet_near = false;
     bool hits_planet_far = false;
@@ -119,7 +119,7 @@ float4 main(noperspective float4 position : SV_Position, linear float4 texcoord 
       hits_planet_near = (((-horizon_b - root) / denominator) > 0.f);
       hits_planet_far = (((root - horizon_b) / denominator) > 0.f);
     }
-    const float horizon_angle = acos(sqrt(radius * radius - cb1[200].z * cb1[200].z) / radius);
+    const float horizon_angle = acos(sqrt(radius * radius - cb1[201].z * cb1[201].z) / radius);
     const float opposite_angle = 3.1415927410125732f - horizon_angle;
     const float view_angle = acos(sky_direction.z);
     float sky_v = 0.f;
@@ -132,10 +132,18 @@ float4 main(noperspective float4 position : SV_Position, linear float4 texcoord 
     const float4 sky_sample = t0.SampleLevel(
         s0,
         float2(
-            ((azimuth + 3.1415927410125732f) * 0.15915493667125702f + (cb1[192].z * 0.5f)) * (cb1[192].x / (cb1[192].x + 1.f)),
-            (cb1[192].y / (cb1[192].y + 1.f)) * (sky_v + (cb1[192].w * 0.5f))),
+            ((azimuth + 3.1415927410125732f) * 0.15915493667125702f + (cb1[193].z * 0.5f)) * (cb1[193].x / (cb1[193].x + 1.f)),
+            (cb1[193].y / (cb1[193].y + 1.f)) * (sky_v + (cb1[193].w * 0.5f))),
         0.f);
-    sky = (cb1[199].xyz * cb1[156].w) * sky_sample.xyz;
+    sky = (cb1[200].xyz * cb1[156].w) * sky_sample.xyz;
+    if (cb1[206].x == 0.f) {
+      // Per frame dither of the sky reflection, scaled to its quantization step
+      const float frame = float(asuint(cb1[165].z));
+      const float dither = frac(frac(dot(float2(frame * 32.665000915527344f + position.x, frame * 11.8149995803833f + position.y),
+                                         float2(0.0671105608344078f, 0.005837149918079376f)))
+                                * 52.98291778564453f);
+      sky += dither * asfloat(asint(sky * cb1[179].xyz) & -8388608);
+    }
   }
 
   const float ripple_glint = (max(fade_slow * (pattern.x * round(noise.z)), ripple_strength) * ripple_weight) * (sign(ripple_lit) * PowZero(ripple_lit, 4.f));

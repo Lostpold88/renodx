@@ -24,7 +24,7 @@ float4 main(
   const float3 bloom_dirt = SampleBloomWithDirt(t2, s1, t4, s2, uv, dirt_position);
 
   const float exposure = t0[0].x * cb1[156].w * ComputeVignette(vignette_position);
-  const float3 untonemapped = (bloom_dirt * exposure) + (cb0[56].xyz * scene * t3[0].xyz * exposure);
+  const float3 untonemapped = (bloom_dirt * exposure) + (cb0[57].xyz * scene * t3[0].xyz * exposure);
 
   return GradeWithLut(untonemapped, noise_seed, t5, s3, luma);
 }

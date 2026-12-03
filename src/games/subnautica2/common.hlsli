@@ -83,7 +83,7 @@ float3 ApplyPsychoV35(float3 untonemapped_color, float anchor_out = MID_GRAY, fl
 
 // untonemapped: linear scene color after exposure and bloom, input of the vanilla grading LUT.
 // graded_sdr_encoded: vanilla LUT result as written by the game (tonemap + grade, sRGB encoded, scaled).
-// lut / lut_sampler / lut_params (cb0[62].zw: scale, bias): the vanilla LUT.
+// lut / lut_sampler / lut_params (cb0[63].zw: scale, bias): the vanilla LUT.
 float3 ToneMapLut(float3 untonemapped, float3 graded_sdr_encoded, Texture3D<float4> lut, SamplerState lut_sampler, float2 lut_params) {
   const float3 graded_sdr = renodx::color::srgb::DecodeSafe(saturate(graded_sdr_encoded));
 
