@@ -16,15 +16,22 @@ namespace renodx::utils::mcp {
 
 inline constexpr std::string_view PROTOCOL_VERSION = "2025-11-25";
 inline constexpr std::string_view PROTOCOL_VERSION_2025_06_18 = "2025-06-18";
-inline constexpr std::array<std::string_view, 2> SUPPORTED_PROTOCOL_VERSIONS = {
+inline constexpr std::string_view PROTOCOL_VERSION_2025_03_26 = "2025-03-26";
+inline constexpr std::string_view PROTOCOL_VERSION_2024_11_05 = "2024-11-05";
+inline constexpr std::array<std::string_view, 4> SUPPORTED_PROTOCOL_VERSIONS = {
     PROTOCOL_VERSION,
     PROTOCOL_VERSION_2025_06_18,
+    PROTOCOL_VERSION_2025_03_26,
+    PROTOCOL_VERSION_2024_11_05,
 };
 inline constexpr std::string_view TRANSPORT_MESSAGE_NAME = "mcp";
 inline constexpr std::string_view METHOD_INITIALIZE = "initialize";
 inline constexpr std::string_view METHOD_PING = "ping";
 inline constexpr std::string_view METHOD_TOOLS_LIST = "tools/list";
 inline constexpr std::string_view METHOD_TOOLS_CALL = "tools/call";
+inline constexpr std::string_view METHOD_RESOURCES_LIST = "resources/list";
+inline constexpr std::string_view METHOD_RESOURCE_TEMPLATES_LIST = "resources/templates/list";
+inline constexpr std::string_view METHOD_PROMPTS_LIST = "prompts/list";
 inline constexpr std::string_view NOTIFICATION_INITIALIZED = "notifications/initialized";
 inline constexpr int SESSION_NOT_INITIALIZED = -32000;
 
@@ -161,12 +168,17 @@ inline void to_json(json& value, const ToolCallContent& content) {
 
 // NOLINTNEXTLINE(readability-identifier-naming)
 inline void to_json(json& value, const ToolCallResponse& response) {
+  std::string text = (response.text.empty()
+                          ? (response.is_error ? "Tool call failed." : "Tool call completed.")
+                          : response.text);
+  if (!response.structured_content.is_null()) {
+    text += "\n\n";
+    text += response.structured_content.dump();
+  }
   value = {
       {"content", std::vector<ToolCallContent>{
                       {
-                          .text = response.text.empty()
-                                      ? (response.is_error ? "Tool call failed." : "Tool call completed.")
-                                      : response.text,
+                          .text = std::move(text),
                       },
                   }},
       {"isError", response.is_error},

@@ -29,6 +29,7 @@ namespace renodx::utils::ipc {
 using Payload = std::vector<uint8_t>;
 inline constexpr std::uint32_t DEFAULT_PIPE_BUFFER_SIZE = 64u * 1024u;
 inline constexpr std::uint32_t DEFAULT_MAX_MESSAGE_SIZE = 4u * 1024u * 1024u;
+inline constexpr std::uint32_t DEFAULT_CLIENT_IO_TIMEOUT_MS = 30000u;
 // DACL:
 // - SYSTEM: full access
 // - Built-in Administrators: full access
@@ -211,41 +212,193 @@ inline void CloseHandleIfValid(HANDLE& handle) {
   handle = INVALID_HANDLE_VALUE;
 }
 
-inline bool WriteExact(HANDLE pipe, const void* data, std::size_t size) {
+class ScopedEvent {
+ public:
+  ScopedEvent()
+      : handle_(CreateEventW(nullptr, TRUE, FALSE, nullptr)) {}
+
+  ScopedEvent(const ScopedEvent&) = delete;
+  ScopedEvent& operator=(const ScopedEvent&) = delete;
+
+  ~ScopedEvent() {
+    if (handle_ != nullptr && handle_ != INVALID_HANDLE_VALUE) {
+      const DWORD saved_error = GetLastError();
+      CloseHandle(handle_);
+      SetLastError(saved_error);
+    }
+    handle_ = nullptr;
+  }
+
+  [[nodiscard]] bool IsValid() const {
+    return handle_ != nullptr && handle_ != INVALID_HANDLE_VALUE;
+  }
+
+  [[nodiscard]] HANDLE Get() const {
+    return handle_;
+  }
+
+ private:
+  HANDLE handle_ = nullptr;
+};
+
+inline bool WriteExact(
+    HANDLE pipe,
+    const void* data,
+    std::size_t size,
+    std::optional<std::uint32_t> timeout_ms = std::nullopt) {
   auto remaining = static_cast<DWORD>(size);
   const auto* cursor = static_cast<const std::uint8_t*>(data);
 
-  while (remaining > 0u) {
-    DWORD written = 0u;
-    if (WriteFile(pipe, cursor, remaining, &written, nullptr) == 0) {
-      return false;
+  if (!timeout_ms.has_value()) {
+    while (remaining > 0u) {
+      DWORD written = 0u;
+      if (WriteFile(pipe, cursor, remaining, &written, nullptr) == 0) {
+        return false;
+      }
+      if (written == 0u) return false;
+      remaining -= written;
+      cursor += written;
     }
-    if (written == 0u) return false;
-    remaining -= written;
-    cursor += written;
+    return true;
+  }
+
+  ScopedEvent event;
+  if (!event.IsValid()) return false;
+
+  const ULONGLONG deadline = (timeout_ms.value() == 0u) ? 0ull : (GetTickCount64() + timeout_ms.value());
+  while (remaining > 0u) {
+    DWORD wait_slice = INFINITE;
+    if (timeout_ms.value() != 0u) {
+      const ULONGLONG now = GetTickCount64();
+      if (now >= deadline) {
+        SetLastError(ERROR_SEM_TIMEOUT);
+        return false;
+      }
+      wait_slice = static_cast<DWORD>(deadline - now);
+    }
+
+    ResetEvent(event.Get());
+    OVERLAPPED overlapped = {};
+    overlapped.hEvent = event.Get();
+    DWORD transferred = 0u;
+    if (WriteFile(pipe, cursor, remaining, &transferred, &overlapped) == FALSE) {
+      const DWORD io_error = GetLastError();
+      if (io_error != ERROR_IO_PENDING) {
+        SetLastError(io_error);
+        return false;
+      }
+
+      const DWORD wait_result = WaitForSingleObject(event.Get(), wait_slice);
+      if (wait_result == WAIT_TIMEOUT) {
+        CancelIoEx(pipe, &overlapped);
+        DWORD cancelled_bytes = 0u;
+        GetOverlappedResult(pipe, &overlapped, &cancelled_bytes, TRUE);
+        SetLastError(ERROR_SEM_TIMEOUT);
+        return false;
+      }
+      if (wait_result != WAIT_OBJECT_0) {
+        const DWORD wait_error = GetLastError();
+        CancelIoEx(pipe, &overlapped);
+        DWORD cancelled_bytes = 0u;
+        GetOverlappedResult(pipe, &overlapped, &cancelled_bytes, TRUE);
+        SetLastError((wait_error != ERROR_SUCCESS) ? wait_error : ERROR_OPERATION_ABORTED);
+        return false;
+      }
+
+      if (GetOverlappedResult(pipe, &overlapped, &transferred, FALSE) == FALSE) {
+        return false;
+      }
+    }
+
+    if (transferred == 0u) return false;
+    remaining -= transferred;
+    cursor += transferred;
   }
 
   return true;
 }
 
-inline bool ReadExact(HANDLE pipe, void* data, std::size_t size) {
+inline bool ReadExact(
+    HANDLE pipe,
+    void* data,
+    std::size_t size,
+    std::optional<std::uint32_t> timeout_ms = std::nullopt) {
   auto remaining = static_cast<DWORD>(size);
   auto* cursor = static_cast<std::uint8_t*>(data);
 
-  while (remaining > 0u) {
-    DWORD read = 0u;
-    if (ReadFile(pipe, cursor, remaining, &read, nullptr) == 0) {
-      return false;
+  if (!timeout_ms.has_value()) {
+    while (remaining > 0u) {
+      DWORD read = 0u;
+      if (ReadFile(pipe, cursor, remaining, &read, nullptr) == 0) {
+        return false;
+      }
+      if (read == 0u) return false;
+      remaining -= read;
+      cursor += read;
     }
-    if (read == 0u) return false;
-    remaining -= read;
-    cursor += read;
+    return true;
+  }
+
+  ScopedEvent event;
+  if (!event.IsValid()) return false;
+
+  const ULONGLONG deadline = (timeout_ms.value() == 0u) ? 0ull : (GetTickCount64() + timeout_ms.value());
+  while (remaining > 0u) {
+    DWORD wait_slice = INFINITE;
+    if (timeout_ms.value() != 0u) {
+      const ULONGLONG now = GetTickCount64();
+      if (now >= deadline) {
+        SetLastError(ERROR_SEM_TIMEOUT);
+        return false;
+      }
+      wait_slice = static_cast<DWORD>(deadline - now);
+    }
+
+    ResetEvent(event.Get());
+    OVERLAPPED overlapped = {};
+    overlapped.hEvent = event.Get();
+    DWORD transferred = 0u;
+    if (ReadFile(pipe, cursor, remaining, &transferred, &overlapped) == FALSE) {
+      const DWORD io_error = GetLastError();
+      if (io_error != ERROR_IO_PENDING) {
+        SetLastError(io_error);
+        return false;
+      }
+
+      const DWORD wait_result = WaitForSingleObject(event.Get(), wait_slice);
+      if (wait_result == WAIT_TIMEOUT) {
+        CancelIoEx(pipe, &overlapped);
+        DWORD cancelled_bytes = 0u;
+        GetOverlappedResult(pipe, &overlapped, &cancelled_bytes, TRUE);
+        SetLastError(ERROR_SEM_TIMEOUT);
+        return false;
+      }
+      if (wait_result != WAIT_OBJECT_0) {
+        const DWORD wait_error = GetLastError();
+        CancelIoEx(pipe, &overlapped);
+        DWORD cancelled_bytes = 0u;
+        GetOverlappedResult(pipe, &overlapped, &cancelled_bytes, TRUE);
+        SetLastError((wait_error != ERROR_SUCCESS) ? wait_error : ERROR_OPERATION_ABORTED);
+        return false;
+      }
+
+      if (GetOverlappedResult(pipe, &overlapped, &transferred, FALSE) == FALSE) {
+        return false;
+      }
+    }
+
+    if (transferred == 0u) return false;
+    remaining -= transferred;
+    cursor += transferred;
   }
 
   return true;
 }
 
-inline bool SendMessage(HANDLE pipe, const Message& message) {
+inline bool SendMessage(
+    HANDLE pipe,
+    const Message& message,
+    std::optional<std::uint32_t> timeout_ms = std::nullopt) {
   auto name_size = message.name.size();
   auto payload_size = message.payload.size();
   if (name_size > UINT32_MAX || payload_size > UINT32_MAX) return false;
@@ -260,16 +413,20 @@ inline bool SendMessage(HANDLE pipe, const Message& message) {
       .payload_size = static_cast<std::uint32_t>(payload_size),
   };
 
-  if (!WriteExact(pipe, &header, sizeof(header))) return false;
-  if (name_size != 0u && !WriteExact(pipe, message.name.data(), name_size)) return false;
-  if (payload_size != 0u && !WriteExact(pipe, message.payload.data(), payload_size)) return false;
+  if (!WriteExact(pipe, &header, sizeof(header), timeout_ms)) return false;
+  if (name_size != 0u && !WriteExact(pipe, message.name.data(), name_size, timeout_ms)) return false;
+  if (payload_size != 0u && !WriteExact(pipe, message.payload.data(), payload_size, timeout_ms)) return false;
 
   return true;
 }
 
-inline bool ReceiveMessage(HANDLE pipe, Message& message, std::uint32_t max_message_size) {
+inline bool ReceiveMessage(
+    HANDLE pipe,
+    Message& message,
+    std::uint32_t max_message_size,
+    std::optional<std::uint32_t> timeout_ms = std::nullopt) {
   FrameHeader header = {};
-  if (!ReadExact(pipe, &header, sizeof(header))) return false;
+  if (!ReadExact(pipe, &header, sizeof(header), timeout_ms)) return false;
 
   if (header.magic != FRAME_MAGIC || header.version != FRAME_VERSION) return false;
   if (header.kind > static_cast<std::uint8_t>(MessageKind::EVENT)) return false;
@@ -282,8 +439,8 @@ inline bool ReceiveMessage(HANDLE pipe, Message& message, std::uint32_t max_mess
   message.name.assign(header.name_size, '\0');
   message.payload.assign(header.payload_size, 0u);
 
-  if (header.name_size != 0u && !ReadExact(pipe, message.name.data(), header.name_size)) return false;
-  if (header.payload_size != 0u && !ReadExact(pipe, message.payload.data(), header.payload_size)) return false;
+  if (header.name_size != 0u && !ReadExact(pipe, message.name.data(), header.name_size, timeout_ms)) return false;
+  if (header.payload_size != 0u && !ReadExact(pipe, message.payload.data(), header.payload_size, timeout_ms)) return false;
 
   return true;
 }
@@ -740,10 +897,20 @@ class Client {
     return last_error_message_;
   }
 
+  void SetIoTimeoutMs(std::uint32_t timeout_ms) {
+    std::scoped_lock lock(mutex_);
+    io_timeout_ms_ = timeout_ms;
+  }
+
+  [[nodiscard]] std::uint32_t GetIoTimeoutMs() const {
+    std::scoped_lock lock(mutex_);
+    return io_timeout_ms_;
+  }
+
   bool Send(const Message& message) {
     std::scoped_lock lock(mutex_);
     if (pipe_ == INVALID_HANDLE_VALUE) return false;
-    if (internal::SendMessage(pipe_, message)) return true;
+    if (internal::SendMessage(pipe_, message, io_timeout_ms_)) return true;
     SetLastErrorLocked(GetLastError());
     ResetConnectionLocked();
     return false;
@@ -766,7 +933,7 @@ class Client {
     if (pipe_ == INVALID_HANDLE_VALUE) return std::nullopt;
 
     Message message = {};
-    if (!internal::ReceiveMessage(pipe_, message, max_message_size)) {
+    if (!internal::ReceiveMessage(pipe_, message, max_message_size, io_timeout_ms_)) {
       auto error = GetLastError();
       if (error == ERROR_SUCCESS) {
         error = ERROR_INVALID_DATA;
@@ -802,7 +969,7 @@ class Client {
         0,
         nullptr,
         OPEN_EXISTING,
-        0,
+        FILE_FLAG_OVERLAPPED,
         nullptr);
 
     auto last_error = pipe == INVALID_HANDLE_VALUE ? GetLastError() : ERROR_SUCCESS;
@@ -815,7 +982,7 @@ class Client {
             0,
             nullptr,
             OPEN_EXISTING,
-            0,
+            FILE_FLAG_OVERLAPPED,
             nullptr);
         last_error = pipe == INVALID_HANDLE_VALUE ? GetLastError() : ERROR_SUCCESS;
       } else {
@@ -858,6 +1025,7 @@ class Client {
   mutable std::mutex mutex_;
   HANDLE pipe_ = INVALID_HANDLE_VALUE;
   std::wstring pipe_name_;
+  std::uint32_t io_timeout_ms_ = DEFAULT_CLIENT_IO_TIMEOUT_MS;
   std::optional<DWORD> last_error_code_;
   std::string last_error_message_;
 };

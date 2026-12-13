@@ -38,6 +38,7 @@ using ToolDescriptor = mcp::ToolDescriptor;
 
 constexpr std::string_view DEFAULT_PIPE_PREFIX = "renodx-devkit-mcp";
 constexpr std::uint32_t DEFAULT_PIPE_WAIT_MS = 1000u;
+constexpr std::uint32_t DEFAULT_IO_TIMEOUT_MS = ipc::DEFAULT_CLIENT_IO_TIMEOUT_MS;
 constexpr std::string_view BRIDGE_SERVER_NAME = "renodx-mcp-bridge";
 constexpr std::string_view BRIDGE_SERVER_TITLE = "RenoDX MCP Bridge";
 constexpr std::string_view BRIDGE_SERVER_VERSION = renodx::build_info::kBuildVersion;
@@ -49,6 +50,8 @@ constexpr std::string_view BRIDGE_INSTRUCTIONS =
 struct Options {
   std::optional<std::string> pipe_name = std::nullopt;
   std::uint32_t wait_ms = DEFAULT_PIPE_WAIT_MS;
+  std::uint32_t io_timeout_ms = DEFAULT_IO_TIMEOUT_MS;
+  bool discover_backend_tools = false;
 };
 
 struct ParseResult {
@@ -178,10 +181,12 @@ struct HandleFrameResult {
     const std::string_view argument(argv[i]);
     if (argument == "--help" || argument == "-h") {
       std::cout
-          << "Usage: mcp_bridge [--pipe <name>] [--wait-ms <milliseconds>]\n"
+          << "Usage: mcp_bridge [--pipe <name>] [--wait-ms <milliseconds>] [--io-timeout-ms <milliseconds>] [--discover-backend-tools]\n"
           << "Defaults:\n"
           << "  --pipe <auto-discover matching RenoDX pipes>\n"
-          << "  --wait-ms " << DEFAULT_PIPE_WAIT_MS << "\n";
+          << "  --wait-ms " << DEFAULT_PIPE_WAIT_MS << "\n"
+          << "  --io-timeout-ms " << DEFAULT_IO_TIMEOUT_MS << "\n"
+          << "  --discover-backend-tools false\n";
       return ParseResult{
           .options = std::nullopt,
           .exit_code = 0,
@@ -213,6 +218,27 @@ struct HandleFrameResult {
             .exit_code = 1,
         };
       }
+      continue;
+    }
+    if (argument == "--io-timeout-ms") {
+      if (++i >= argc) {
+        std::cerr << "--io-timeout-ms requires a value\n";
+        return ParseResult{
+            .options = std::nullopt,
+            .exit_code = 1,
+        };
+      }
+      if (!ParseUnsigned(argv[i], options.io_timeout_ms)) {
+        std::cerr << "--io-timeout-ms must be an unsigned integer\n";
+        return ParseResult{
+            .options = std::nullopt,
+            .exit_code = 1,
+        };
+      }
+      continue;
+    }
+    if (argument == "--discover-backend-tools") {
+      options.discover_backend_tools = true;
       continue;
     }
 
@@ -370,7 +396,7 @@ void UpsertTool(std::vector<BridgeToolDescriptor>& tools, const BridgeToolDescri
     return "All available RenoDX MCP pipe instances are busy. Another client may still be connected, or the server may have reached its connection limit.";
   }
   if (error == ERROR_SEM_TIMEOUT) {
-    return "Timed out waiting for an available RenoDX MCP pipe instance. Another client may still be connected, or the server may have reached its connection limit.";
+    return "Timed out waiting for an available RenoDX MCP pipe instance or waiting for the backend to respond within the I/O timeout.";
   }
   return std::nullopt;
 }
@@ -404,7 +430,9 @@ class Bridge {
   explicit Bridge(const Options& bridge_options)
       : options(bridge_options),
         selected_pipe(options.pipe_name),
-        manual_pipe_selection(options.pipe_name.has_value()) {}
+        manual_pipe_selection(options.pipe_name.has_value()) {
+    client.SetIoTimeoutMs(options.io_timeout_ms);
+  }
 
   [[nodiscard]] HandleFrameResult HandleFrame(std::string_view frame) {
     auto request = json::parse(frame, nullptr, false);
@@ -727,22 +755,29 @@ class Bridge {
     return true;
   }
 
+  void PruneStaleConnection(const std::vector<std::string>& available_pipes) {
+    if (connected_pipe.has_value() && std::ranges::find(available_pipes, connected_pipe.value()) == available_pipes.end()) {
+      DisconnectBackend();
+    }
+    if (!manual_pipe_selection && selected_pipe.has_value() && std::ranges::find(available_pipes, selected_pipe.value()) == available_pipes.end()) {
+      selected_pipe.reset();
+    }
+  }
+
   [[nodiscard]] bool EnsureBackendReady() {
+    const auto available_pipes = EnumerateDevkitPipes();
+    PruneStaleConnection(available_pipes);
+
     if (client.IsConnected() && backend_initialized) return true;
 
     if (selected_pipe.has_value()) {
       if (ConnectToPipe(selected_pipe.value())) {
         return true;
       }
-      if (manual_pipe_selection) {
-        return false;
-      }
+      if (manual_pipe_selection) return false;
     }
 
-    auto available_pipes = EnumerateDevkitPipes();
-    if (available_pipes.size() != 1u) {
-      return false;
-    }
+    if (available_pipes.size() != 1u) return false;
 
     selected_pipe = available_pipes.front();
     manual_pipe_selection = false;
@@ -796,6 +831,7 @@ class Bridge {
 
   [[nodiscard]] ToolResultPayload HandleListConnectionsTool() {
     auto available_pipes = EnumerateDevkitPipes();
+    PruneStaleConnection(available_pipes);
     if (!connected_pipe.has_value() && !manual_pipe_selection && available_pipes.size() == 1u) {
       [[maybe_unused]] const bool backend_ready = EnsureBackendReady();
       available_pipes = EnumerateDevkitPipes();
@@ -996,6 +1032,33 @@ class Bridge {
       return result;
     }
 
+    if (method == mcp::METHOD_RESOURCES_LIST) {
+      result.response = json(json_rpc::SuccessResponseMessage{
+                                 .id = id,
+                                 .result = json{{"resources", json::array()}},
+                             })
+                            .dump();
+      return result;
+    }
+
+    if (method == mcp::METHOD_RESOURCE_TEMPLATES_LIST) {
+      result.response = json(json_rpc::SuccessResponseMessage{
+                                 .id = id,
+                                 .result = json{{"resourceTemplates", json::array()}},
+                             })
+                            .dump();
+      return result;
+    }
+
+    if (method == mcp::METHOD_PROMPTS_LIST) {
+      result.response = json(json_rpc::SuccessResponseMessage{
+                                 .id = id,
+                                 .result = json{{"prompts", json::array()}},
+                             })
+                            .dump();
+      return result;
+    }
+
     if (method == mcp::METHOD_TOOLS_LIST) {
       std::vector<BridgeToolDescriptor> tools = {};
       const auto& fallback_devkit_tools = GetFallbackDevkitTools();
@@ -1006,11 +1069,15 @@ class Bridge {
       for (const auto& tool : fallback_devkit_tools) {
         UpsertTool(tools, MakeBridgeToolDescriptor(tool));
       }
-      for (const auto& tool : GetBackendTools()) {
-        if (IsLocalTool(tool.name) || IsFallbackDevkitTool(tool.name)) {
-          continue;
+      const auto available_pipes = EnumerateDevkitPipes();
+      PruneStaleConnection(available_pipes);
+      if (options.discover_backend_tools || (client.IsConnected() && backend_initialized)) {
+        for (const auto& tool : GetBackendTools()) {
+          if (IsLocalTool(tool.name) || IsFallbackDevkitTool(tool.name)) {
+            continue;
+          }
+          UpsertTool(tools, tool);
         }
-        UpsertTool(tools, tool);
       }
 
       result.response = json(json_rpc::SuccessResponseMessage{
@@ -1102,6 +1169,7 @@ class Bridge {
         return result;
       }
 
+      const auto request_stage = std::format("tools/call:{}", tool_name);
       auto backend_response = SendBackendRequest(
           json(json_rpc::RequestMessage{
               .id = next_backend_jsonrpc_id++,
@@ -1111,7 +1179,19 @@ class Bridge {
                   {"arguments", arguments},
               },
           }),
-          std::format("tools/call:{}", tool_name));
+          request_stage);
+      if (!backend_response.has_value() && !manual_pipe_selection && EnsureBackendReady()) {
+        backend_response = SendBackendRequest(
+            json(json_rpc::RequestMessage{
+                .id = next_backend_jsonrpc_id++,
+                .method = "tools/call",
+                .params = json{
+                    {"name", tool_name},
+                    {"arguments", arguments},
+                },
+            }),
+            request_stage);
+      }
       if (!backend_response.has_value()) {
         auto tool_result = BuildBackendUnavailableToolResult();
         result.response = json(json_rpc::SuccessResponseMessage{
@@ -1129,9 +1209,50 @@ class Bridge {
       }
 
       if (backend_response->result.has_value()) {
+        json backend_result = backend_response->result.value();
+        if (backend_result.is_object()
+            && backend_result.contains("structuredContent")
+            && !backend_result["structuredContent"].is_null()) {
+          const std::string structured_json = backend_result["structuredContent"].dump();
+          if (!backend_result.contains("content") || !backend_result["content"].is_array()) {
+            backend_result["content"] = json::array();
+          }
+          auto& content = backend_result["content"];
+          bool already_embedded = false;
+          for (const auto& item : content) {
+            if (item.is_object()
+                && item.contains("type")
+                && item["type"] == "text"
+                && item.contains("text")
+                && item["text"].is_string()
+                && item["text"].get_ref<const std::string&>().find(structured_json) != std::string::npos) {
+              already_embedded = true;
+              break;
+            }
+          }
+          if (!already_embedded) {
+            if (!content.empty()
+                && content[0].is_object()
+                && content[0].contains("type")
+                && content[0]["type"] == "text"
+                && content[0].contains("text")
+                && content[0]["text"].is_string()) {
+              auto& existing_text = content[0]["text"].get_ref<std::string&>();
+              if (!existing_text.empty()) {
+                existing_text += "\n\n";
+              }
+              existing_text += structured_json;
+            } else {
+              content.push_back(json{
+                  {"type", "text"},
+                  {"text", structured_json},
+              });
+            }
+          }
+        }
         result.response = json(json_rpc::SuccessResponseMessage{
                                    .id = id,
-                                   .result = backend_response->result.value(),
+                                   .result = std::move(backend_result),
                                })
                               .dump();
         return result;

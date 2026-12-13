@@ -32,7 +32,7 @@ struct ServerConfig {
   std::string server_title = "RenoDX MCP";
   std::string server_version = "0.1.0";
   std::string instructions;
-  std::uint32_t transport_max_instances = 4u;
+  std::uint32_t transport_max_instances = 32u;
   std::optional<std::wstring> transport_security_descriptor_sddl = std::wstring(utils::ipc::DEFAULT_LOCAL_PIPE_RW_SECURITY_DESCRIPTOR_SDDL);
 };
 
@@ -375,6 +375,27 @@ class Server {
 
     if (method == METHOD_TOOLS_CALL) {
       return HandleToolsCall(id, params);
+    }
+
+    if (method == METHOD_RESOURCES_LIST) {
+      return renodx::utils::json_rpc::SuccessResponseMessage{
+          .id = id,
+          .result = json{{"resources", json::array()}},
+      };
+    }
+
+    if (method == METHOD_RESOURCE_TEMPLATES_LIST) {
+      return renodx::utils::json_rpc::SuccessResponseMessage{
+          .id = id,
+          .result = json{{"resourceTemplates", json::array()}},
+      };
+    }
+
+    if (method == METHOD_PROMPTS_LIST) {
+      return renodx::utils::json_rpc::SuccessResponseMessage{
+          .id = id,
+          .result = json{{"prompts", json::array()}},
+      };
     }
 
     return renodx::utils::json_rpc::ErrorResponseMessage{
