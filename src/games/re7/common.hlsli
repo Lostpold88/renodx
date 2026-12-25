@@ -13,6 +13,32 @@ float3 VanillaReinhard(float3 color, float tonemap_range) {
   return 1.f.xxx;
 }
 
+float3 CompensateGradingZeroInputOffset(
+    float3 graded,
+    float3 source,
+    float3 grading_zero_output,
+    float half_weight_stops) {
+  const float common_offset = max(renodx::math::Min(grading_zero_output), 0.f);
+  const float3 channel_residual = grading_zero_output - common_offset;
+
+  const float source_magnitude = sqrt(dot(source, source) / 3.f);
+  const float source_to_common_offset = renodx::math::DivideSafe(source_magnitude, common_offset, 0.f);
+  const float source_half_weight_units = source_to_common_offset * exp2(half_weight_stops);
+  const float source_release_denominator = 1.f + 0.5f * source_half_weight_units * (1.f + source_half_weight_units);
+
+  const float common_offset_squared_magnitude = 3.f * common_offset * common_offset;
+  const float compensation_weight = renodx::math::DivideSafe(
+      common_offset_squared_magnitude,
+      source_release_denominator
+          * (common_offset_squared_magnitude + dot(channel_residual, channel_residual)),
+      0.f);
+
+  const float removable_common_offset = max(renodx::math::Min(graded - source), 0.f);
+  const float offset_compensation = min(common_offset * compensation_weight, removable_common_offset);
+
+  return graded - offset_compensation;
+}
+
 float3 ApplyGammaCorrection(float3 color) {
   if (RENODX_GAMMA_CORRECTION == renodx::draw::GAMMA_CORRECTION_GAMMA_2_2) {
     return renodx::color::correct::GammaSafe(color, false, 2.2f);

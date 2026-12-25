@@ -24,7 +24,9 @@ namespace {
 
 renodx::mods::shader::CustomShaders custom_shaders = {
     CustomShaderEntry(0xAD20915B),  // LDRPostProcess_WithTonemap (HDR)
+    CustomShaderEntry(0x9E94200C),  // NoVignette_LDRPostProcess_WithTonemap (HDR)
     CustomShaderEntry(0xE4345E78),  // PostTonemapC4L_PS (HDR main menu / no-LUT path)
+    CustomShaderEntry(0xB3FE7A3D),  // PostTonemap_PS (HDR no-LUT / no-vignette path)
     CustomShaderEntry(0x52248E59),  // ConvertRec2020PS (HDR10 output)
 };
 
@@ -177,6 +179,17 @@ renodx::utils::settings::Settings settings = {
         .parse = [](float value) { return value * 0.02f; },
     },
     new renodx::utils::settings::Setting{
+        .key = "ColorGradeLUTScaling",
+        .binding = &shader_injection.color_grade_lut_scaling,
+        .default_value = 0.f,
+        .label = "LUT Scaling",
+        .section = "Color Grading",
+        .tooltip = "Removes raised black-floor offset from the game's 3D LUTs.",
+        .max = 100.f,
+        .is_enabled = []() { return shader_injection.tone_map_type > 0; },
+        .parse = [](float value) { return value * 0.01f; },
+    },
+    new renodx::utils::settings::Setting{
         .key = "ColorGradeScene",
         .binding = &shader_injection.color_grade_strength,
         .default_value = 100.f,
@@ -237,6 +250,7 @@ void OnPresetOff() {
       {"ColorGradeSaturation", 50.f},
       {"ColorGradeBlowout", 0.f},
       {"ColorGradeGamutExpansion", 0.f},
+      {"ColorGradeLUTScaling", 0.f},
       {"ColorGradeScene", 100.f},
       {"FxFilmGrain", 100.f},
       {"FxVignette", 100.f},
@@ -270,14 +284,19 @@ void OnInitSwapchain(reshade::api::swapchain* swapchain, bool resize) {
 }
 
 void OnInitDevice(reshade::api::device* device) {
-  std::vector<renodx::utils::resource::ResourceUpgradeInfo> upgrade_infos = {
-      {
-          .old_format = reshade::api::format::r11g11b10_float,
-          .new_format = reshade::api::format::r16g16b16a16_float,
-          .aspect_ratio = renodx::utils::resource::ResourceUpgradeInfo::BACK_BUFFER,
-          .usage_include = reshade::api::resource_usage::render_target,
-      },
-  };
+  std::vector<renodx::utils::resource::ResourceUpgradeInfo> upgrade_infos = {};
+
+  int vendor_id = 0;
+  if (device->get_property(reshade::api::device_properties::vendor_id, &vendor_id) && vendor_id == 0x10de) {
+    // Only upgrade on Nvidia; r11g11b10_float -> RGBA16F has known issues on AMD GPUs in RE Engine.
+    upgrade_infos.push_back({
+        .old_format = reshade::api::format::r11g11b10_float,
+        .new_format = reshade::api::format::r16g16b16a16_float,
+        .aspect_ratio = renodx::utils::resource::ResourceUpgradeInfo::BACK_BUFFER,
+        .usage_include = reshade::api::resource_usage::render_target,
+    });
+  }
+
   renodx::utils::resource::upgrade::SetUpgradeInfos(device, upgrade_infos);
 }
 
@@ -294,6 +313,10 @@ BOOL APIENTRY DllMain(HMODULE h_module, DWORD fdw_reason, LPVOID lpv_reserved) {
       if (!reshade::register_addon(h_module)) return FALSE;
 
       if (!initialized) {
+        renodx::mods::shader::on_init_pipeline_layout = [](reshade::api::device* device, auto, auto) {
+          return device->get_api() == reshade::api::device_api::d3d12;  // Prevent overlays on other APIs from breaking injection.
+        };
+
         renodx::mods::shader::force_pipeline_cloning = true;
         renodx::mods::shader::expected_constant_buffer_space = 50;
         renodx::mods::shader::expected_constant_buffer_index = 13;

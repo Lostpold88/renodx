@@ -26,6 +26,7 @@ struct ShaderInjectData {
   float custom_film_grain;
   float custom_vignette;
   float custom_gamut_expansion;
+  float color_grade_lut_scaling;
 };
 
 #ifndef __cplusplus
@@ -59,6 +60,7 @@ cbuffer shader_injection : register(b13) {
 #define CUSTOM_FILM_GRAIN                shader_injection.custom_film_grain
 #define CUSTOM_VIGNETTE                  shader_injection.custom_vignette
 #define CUSTOM_GAMUT_EXPANSION           shader_injection.custom_gamut_expansion
+#define COLOR_GRADE_LUT_SCALING          shader_injection.color_grade_lut_scaling
 
 #include "../../shaders/renodx.hlsl"
 
