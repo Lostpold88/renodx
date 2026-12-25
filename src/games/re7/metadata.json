@@ -1,0 +1,18 @@
+{
+  "$schema": "https://cdn.jsdelivr.net/gh/clshortfuse/renodx/renodx-metadata-schema.json",
+  "id": "re7",
+  "title": "Resident Evil 7",
+  "status": "wip",
+  "games": [
+    {
+      "title": "Resident Evil 7",
+      "status": "wip",
+      "deploy": {
+        "steam_appid": 418370,
+        "game_exe": "re7.exe",
+        "api": "d3d12",
+        "architecture": "x64"
+      }
+    }
+  ]
+}
