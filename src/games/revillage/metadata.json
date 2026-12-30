@@ -1,0 +1,18 @@
+{
+  "$schema": "https://cdn.jsdelivr.net/gh/clshortfuse/renodx/renodx-metadata-schema.json",
+  "id": "revillage",
+  "title": "Resident Evil Village",
+  "status": "wip",
+  "games": [
+    {
+      "title": "Resident Evil Village",
+      "status": "wip",
+      "deploy": {
+        "steam_appid": 1196590,
+        "game_exe": "re8.exe",
+        "api": "d3d12",
+        "architecture": "x64"
+      }
+    }
+  ]
+}
