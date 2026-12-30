@@ -161,7 +161,7 @@ When working on mods, assume debug build artifacts. Use release presets only for
 1. Ensure repo-local shader tools exist in `bin` when DevKit decompilation or DXC isolation is needed:
    - `dxc.exe`
    - `dxcompiler.dll`
-   - `cmd_Decompiler.exe` (3Dmigoto's useful but best-effort DXBC decompiler)
+   - `dxbc2hlsl` is statically linked into DevKit via `external/dxbc2hlsl` for DXBC SM4/5 decompilation (no external binary required)
    - optional SPIR-V tools
 2. If tools are missing, run the repo setup script from the repo root with install/update intent.
 3. Build these targets for live inspection:
@@ -218,8 +218,7 @@ When the game is running with DevKit loaded:
 1. Connect to the DevKit backend. If multiple connections exist, select the one for the target game.
 2. Select the active rendering device; ignore devices with no tracked shaders/draws unless proven relevant.
 3. Verify DevKit tools path is the repo `bin` directory. `scripts/setup-reshade.ps1` should preconfigure `[renodx-dev] ToolsPath`, but use the MCP/overlay setter if the running game loaded an older `ReShade.ini` or another profile:
-   - `hasDxcompilerDll: true`
-   - `hasCmdDecompiler: true` for DXBC SM4/5 decompilation
+   - `hasDxcompilerDll: true` (DXBC SM4/5 decompilation uses embedded `dxbc2hlsl` and needs no external tool)
    - optional `hasDxilSpirv`/`hasSpirvCross` if SPIR-V paths are needed
 4. Set live shader path deliberately:
    - `src/games/{mod}` for an existing clean editable mod folder
@@ -256,8 +255,8 @@ Follow this strictly to avoid common baseline/decompilation mistakes.
 
 1. Do not hand-reconstruct a baseline shader from scratch.
 2. Capture or analyze the original resource output before any replacement.
-3. Dump the original bytecode and disassembly, then decompile through DevKit MCP first; do not manually call `cmd_Decompiler.exe` as the primary workflow.
-4. Treat 3Dmigoto's `cmd_Decompiler.exe` output as a highly useful reconstruction aid, not an authoritative representation of the original HLSL. It can infer types, declarations, expressions, and structured control flow imperfectly. The original bytecode and disassembly remain the source of truth.
+3. Dump the original bytecode and disassembly, then decompile through DevKit MCP first (embedded `dxbc2hlsl` for DXBC SM4/5; internal DXC decompiler for DXIL SM6).
+4. Even with `dxbc2hlsl`'s 0-ULP equivalence on verified corpora, treat original bytecode and disassembly as the source of truth when checking signatures, bindings, and control flow.
 5. Make the decompiled HLSL recompilable with the original shader profile and, where known, the matching compiler family and flags. Do not fix compilation by casually changing resource bindings, input/output semantics, precision, control flow, or arithmetic behavior.
 6. Disassemble the recompiled shader and compare it with the original assembly before calling the HLSL a baseline. A successful compile is not validation.
 7. Prefer exact bytecode or assembly identity when achievable. When compiler normalization, register allocation, or instruction scheduling prevents an exact textual match, require a documented structural comparison covering input/output signatures, resource and constant bindings, texture sample modes, relative addressing, branches/loops, discard/clip behavior, derivatives, precision-sensitive arithmetic, and every output write. Do not accept unexplained material differences.

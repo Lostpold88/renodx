@@ -26,7 +26,6 @@ using ToolResult = renodx::utils::mcp::ToolResult;
 struct Status {
   std::filesystem::path configured_path;
   bool has_dxcompiler_dll = false;
-  bool has_cmd_decompiler = false;
   bool has_dxil_spirv = false;
   bool has_slangc = false;
   bool has_glslang = false;
@@ -52,7 +51,6 @@ struct Status {
   }
 
   status.has_dxcompiler_dll = renodx::utils::path::CheckExistsFile(status.configured_path / "dxcompiler.dll");
-  status.has_cmd_decompiler = renodx::utils::path::CheckExistsFile(status.configured_path / "cmd_Decompiler.exe");
   status.has_dxil_spirv = renodx::utils::path::CheckExistsFile(status.configured_path / "dxil-spirv.exe");
   status.has_slangc = renodx::utils::path::CheckExistsFile(status.configured_path / "slangc.exe");
   status.has_glslang = renodx::utils::path::CheckExistsFile(status.configured_path / "glslang.exe")
@@ -68,7 +66,6 @@ inline void to_json(json& j, const Status& status) {
   j = {
       {"configuredPath", status.configured_path.empty() ? json(nullptr) : json(status.configured_path.string())},
       {"hasDxcompilerDll", status.has_dxcompiler_dll},
-      {"hasCmdDecompiler", status.has_cmd_decompiler},
       {"hasDxilSpirv", status.has_dxil_spirv},
       {"hasSlangc", status.has_slangc},
       {"hasGlslang", status.has_glslang},

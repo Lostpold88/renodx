@@ -6,6 +6,8 @@
   Creates a local `bin` folder and downloads commonly required shader tool binaries
   (example: the DirectX Shader Compiler package with dxc.exe/dxcompiler.dll,
   and Slang) into it if they're missing.
+  Also checks and updates the embedded `external/dxbc2hlsl` submodule to the latest
+  commit on its tracked branch.
   Checks for the Windows 10/11 SDK and can optionally install it via winget.
 
 .PARAMETER Install
@@ -27,8 +29,8 @@ param(
   [string]$Bin,
   [switch]$Install,
   [switch]$Update,
-  [ValidateSet('dxc', 'slang', 'glslang', 'spirv-tools', '3dmigoto')]
-  [string[]]$Tools = @('dxc', 'slang', 'glslang', 'spirv-tools', '3dmigoto')
+  [ValidateSet('dxc', 'slang', 'glslang', 'spirv-tools', 'dxbc2hlsl')]
+  [string[]]$Tools = @('dxc', 'slang', 'glslang', 'spirv-tools', 'dxbc2hlsl')
 )
 
 Set-StrictMode -Version Latest
@@ -58,7 +60,8 @@ $modulePath = Join-Path $PSScriptRoot 'helper-module.psm1'
 # Normalize bin path to an absolute path (variable setup only)
 $binDir = [System.IO.Path]::GetFullPath($binDir)
 
-$toolVersionsPath = Join-Path (Split-Path $PSScriptRoot -Parent) 'cmake\tool-versions.cmake'
+$repoRoot = Split-Path $PSScriptRoot -Parent
+$toolVersionsPath = Join-Path $repoRoot 'cmake\tool-versions.cmake'
 if (-not (Test-Path $toolVersionsPath)) {
   throw "CMake tool version manifest not found: $toolVersionsPath"
 }
@@ -78,7 +81,7 @@ foreach ($line in $toolVersionOutput) {
   }
 }
 
-foreach ($name in @('DXC', 'SLANG', 'GLSLANG', 'SPIRV_TOOLS', 'THREEDMIGOTO')) {
+foreach ($name in @('DXC', 'SLANG', 'GLSLANG', 'SPIRV_TOOLS')) {
   if (-not $toolVersions.ContainsKey("RENODX_${name}_MIN_VERSION")) {
     throw "CMake did not export RENODX_${name}_MIN_VERSION from $toolVersionsPath"
   }
@@ -87,7 +90,6 @@ foreach ($name in @('DXC', 'SLANG', 'GLSLANG', 'SPIRV_TOOLS', 'THREEDMIGOTO')) {
 $script:DXC_VERSION = $toolVersions['RENODX_DXC_MIN_VERSION']
 $script:SLANG_VERSION = $toolVersions['RENODX_SLANG_MIN_VERSION']
 $script:GLSLANG_VERSION = $toolVersions['RENODX_GLSLANG_MIN_VERSION']
-$script:THREEDMIGOTO_VERSION = $toolVersions['RENODX_THREEDMIGOTO_MIN_VERSION']
 $selectedTools = @($Tools | ForEach-Object { $_.ToLowerInvariant() } | Select-Object -Unique)
 
 $script:ResolvedToolDownloads = @{}
@@ -131,15 +133,6 @@ $toolDefinitions = @{
     PrimaryFile    = 'spirv-as.exe'
     VersionCommand = @('--version')
     VersionPattern = 'SPIRV-Tools v([0-9]+\.[0-9]+)'
-  }
-  '3dmigoto' = @{
-    ProductName    = '3Dmigoto cmd_Decompiler'
-    DesiredVersion = $script:THREEDMIGOTO_VERSION
-    Url            = "https://github.com/bo3b/3Dmigoto/releases/download/$($script:THREEDMIGOTO_VERSION)/cmd_Decompiler-$($script:THREEDMIGOTO_VERSION).zip"
-    ExpectedFiles  = @('cmd_Decompiler.exe')
-    PrimaryFile    = 'cmd_Decompiler.exe'
-    VersionCommand = @('--version')
-    VersionPattern = '([0-9]+(?:\.[0-9]+){2,3})'
   }
 }
 
@@ -508,22 +501,6 @@ function Install-ToolFromArchive {
       }
     }
 
-    # Special-case 3Dmigoto decompiler: copy only cmd_Decompiler.exe
-    if ($Name -eq '3dmigoto') {
-      try {
-        $exeSrc = Get-ChildItem -Path $temp -Recurse -Filter 'cmd_Decompiler.exe' -ErrorAction Stop | Select-Object -First 1
-        if ($null -ne $exeSrc) {
-          Copy-Item -Path $exeSrc.FullName -Destination (Join-Path $binDir 'cmd_Decompiler.exe') -Force -ErrorAction Stop
-        } else {
-          Write-Warn "cmd_Decompiler.exe not found in archive for 3dmigoto"
-          return $false
-        }
-      } catch {
-        Write-Warn "Failed to copy cmd_Decompiler.exe: $($_.Exception.Message)"
-        return $false
-      }
-    }
-
     return $true
   } catch {
     Write-Warn "Failed to extract ${zipBasename}: $($_.Exception.Message)"
@@ -770,8 +747,131 @@ function Get-MissingCoreToolFiles {
   return $missing
 }
 
+function Sync-Dxbc2hlslSubmodule {
+  param(
+    [bool]$DryRun = $true
+  )
+
+  $submoduleRelPath = 'external/dxbc2hlsl'
+  $submodulePath = Join-Path $repoRoot 'external\dxbc2hlsl'
+  $gitmodulesPath = Join-Path $repoRoot '.gitmodules'
+  $isInitialized = (Test-Path (Join-Path $submodulePath '.git')) -and (Test-Path (Join-Path $submodulePath 'CMakeLists.txt'))
+
+  if (-not (Get-Command git -ErrorAction SilentlyContinue)) {
+    Write-Warn 'git not found; skipping external/dxbc2hlsl submodule check.'
+    return [pscustomobject]@{
+      ActionNeeded = $false
+      StatusLine   = 'dxbc2hlsl (submodule): unknown (git not found)'
+      Missing      = -not $isInitialized
+    }
+  }
+
+  $url = (& git -C $repoRoot config -f $gitmodulesPath --get "submodule.$submoduleRelPath.url" 2>$null | Out-String).Trim()
+  $branch = (& git -C $repoRoot config -f $gitmodulesPath --get "submodule.$submoduleRelPath.branch" 2>$null | Out-String).Trim()
+  if (-not $branch) { $branch = 'main' }
+  if (-not $url) {
+    Write-Warn "Submodule '$submoduleRelPath' is not configured in $gitmodulesPath."
+    return [pscustomobject]@{
+      ActionNeeded = $false
+      StatusLine   = 'dxbc2hlsl (submodule): unknown (missing .gitmodules entry)'
+      Missing      = -not $isInitialized
+    }
+  }
+
+  $localCommit = $null
+  if ($isInitialized) {
+    $localOutput = (& git -C $submodulePath rev-parse HEAD 2>$null | Out-String).Trim()
+    if ($LASTEXITCODE -eq 0 -and $localOutput) { $localCommit = $localOutput }
+  }
+  $localShort = if ($localCommit) { $localCommit.Substring(0, [Math]::Min(8, $localCommit.Length)) } else { $null }
+
+  $remoteCommit = $null
+  $lsRemoteOutput = (& git -C $repoRoot ls-remote $url "refs/heads/$branch" 2>$null | Out-String).Trim()
+  if ($LASTEXITCODE -eq 0 -and $lsRemoteOutput -match '^([0-9a-fA-F]{40})\s+') {
+    $remoteCommit = $Matches[1].ToLowerInvariant()
+  }
+  $remoteShort = if ($remoteCommit) { $remoteCommit.Substring(0, [Math]::Min(8, $remoteCommit.Length)) } else { $null }
+
+  $needsUpdate = (-not $isInitialized) -or ($remoteCommit -and $localCommit -and ($localCommit.ToLowerInvariant() -ne $remoteCommit))
+
+  if (-not $needsUpdate) {
+    if ($remoteCommit -and $localShort) {
+      return [pscustomobject]@{
+        ActionNeeded = $false
+        StatusLine   = "dxbc2hlsl (submodule): $localShort (up to date, branch $branch)"
+        Missing      = $false
+      }
+    }
+    return [pscustomobject]@{
+      ActionNeeded = $false
+      StatusLine   = "dxbc2hlsl (submodule): $localShort (remote check failed for $branch)"
+      Missing      = $false
+    }
+  }
+
+  if ($DryRun) {
+    $statusLine = if (-not $isInitialized -and $remoteShort) {
+      "dxbc2hlsl (submodule): missing -> $remoteShort (branch $branch)"
+    } elseif (-not $isInitialized) {
+      "dxbc2hlsl (submodule): missing (not initialized, branch $branch)"
+    } else {
+      "dxbc2hlsl (submodule): $localShort -> $remoteShort (branch $branch)"
+    }
+    return [pscustomobject]@{
+      ActionNeeded = $true
+      StatusLine   = $statusLine
+      Missing      = -not $isInitialized
+    }
+  }
+
+  if ($isInitialized) {
+    $dirty = (& git -C $submodulePath status --porcelain 2>$null | Out-String).Trim()
+    if ($LASTEXITCODE -eq 0 -and $dirty) {
+      Write-Warn "Skipping external/dxbc2hlsl update because the submodule has local changes."
+      return [pscustomobject]@{
+        ActionNeeded = $true
+        StatusLine   = "dxbc2hlsl (submodule): $localShort (dirty, skipped)"
+        Missing      = $false
+      }
+    }
+  }
+
+  $verb = if ($isInitialized) { 'Updating' } else { 'Initializing' }
+  $targetDesc = if ($remoteShort) { "$remoteShort (branch $branch)" } else { "latest on branch $branch" }
+  Write-Info "$verb external/dxbc2hlsl submodule to $targetDesc"
+  $updateOutput = @(& git -C $repoRoot submodule update --init --remote -- $submoduleRelPath 2>&1)
+  if ($LASTEXITCODE -ne 0) {
+    Write-Warn "Failed to update external/dxbc2hlsl submodule: $($updateOutput -join [Environment]::NewLine)"
+    $stillMissing = -not ((Test-Path (Join-Path $submodulePath '.git')) -and (Test-Path (Join-Path $submodulePath 'CMakeLists.txt')))
+    return [pscustomobject]@{
+      ActionNeeded = $true
+      StatusLine   = "dxbc2hlsl (submodule): update failed"
+      Missing      = $stillMissing
+    }
+  }
+
+  $newCommit = (& git -C $submodulePath rev-parse HEAD 2>$null | Out-String).Trim()
+  $newShort = if ($newCommit) { $newCommit.Substring(0, [Math]::Min(8, $newCommit.Length)) } else { 'updated' }
+  Write-Info "external/dxbc2hlsl is now at $newShort. Rebuild the devkit target to pick up changes."
+  return [pscustomobject]@{
+    ActionNeeded = $true
+    StatusLine   = "dxbc2hlsl (submodule): $newShort (updated, branch $branch)"
+    Missing      = -not (Test-Path (Join-Path $submodulePath 'CMakeLists.txt'))
+  }
+}
+
 $toolActionCount = Install-Tools
+$dxbc2hlslStatus = $null
+if ($selectedTools -contains 'dxbc2hlsl') {
+  $dxbc2hlslStatus = Sync-Dxbc2hlslSubmodule -DryRun:$isDryRun
+  if ($dxbc2hlslStatus.ActionNeeded) {
+    $toolActionCount += 1
+  }
+}
 $missingCoreFiles = @(Get-MissingCoreToolFiles)
+if ($null -ne $dxbc2hlslStatus -and $dxbc2hlslStatus.Missing) {
+  $missingCoreFiles += 'external/dxbc2hlsl'
+}
 $setupComplete = ($missingCoreFiles.Count -eq 0)
 $sdkVersion = Get-WindowsSdkVersionText
 $needsFxcCopy = ($missingCoreFiles -contains 'fxc.exe')
@@ -805,6 +905,12 @@ if ($isDryRun) {
   }
 
   foreach ($name in $selectedTools) {
+    if ($name -eq 'dxbc2hlsl') {
+      if ($null -ne $dxbc2hlslStatus) {
+        Write-Info $dxbc2hlslStatus.StatusLine
+      }
+      continue
+    }
     Write-Info (Get-ToolStatusLine -Name $name)
   }
 

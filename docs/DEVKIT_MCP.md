@@ -159,24 +159,10 @@ Recommended layout:
 - originals: `tmp/{game}/original/`
 - editable live replacements: `src/games/{game}/`
 
-For dumped DXBC shaders, the repo-standard external decompiler is:
-
-- `bin/cmd_Decompiler.exe`
-
-If it is missing, bootstrap the repo tools from the repo root before using the decompiler:
+Devkit MCP can disassemble and decompile tracked DirectX shaders directly in-process: DXBC SM4/5 shaders use the embedded `dxbc2hlsl` submodule (`external/dxbc2hlsl`, updated via `git submodule update --remote external/dxbc2hlsl`), while DXIL SM6 shaders use the internal DXC decompiler path. The external tools in `.\bin` remain useful for standalone files on disk or compilation checks:
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File .\scripts\setup-dev-env.ps1 -Install
-```
-
-That installs `cmd_Decompiler.exe` into `.\bin`. For the full tool bootstrap and the remaining optional reverse-engineering binaries, see `docs/CONTRIBUTING.md`.
-
-Devkit MCP can already disassemble tracked DirectX shaders. Decompilation is best-effort: DXBC SM4/5 shaders use `cmd_Decompiler.exe` from the configured tools path, while DXIL SM6 shaders use the internal DXC decompiler path. The external tools in `.\bin` are still useful when you want standalone files on disk or alternate reverse-engineering workflows.
-
-Example:
-
-```powershell
-bin\cmd_Decompiler.exe --decompile tmp\road96\original\0x1561F9BA.cso
 ```
 
 ## 8. Live shader iteration
