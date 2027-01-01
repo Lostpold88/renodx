@@ -646,8 +646,12 @@ if (Test-Path -LiteralPath $loaderPath) {
     throw "Conflicting non-ReShade loader DLL already exists at '$loaderPath'. Leaving it untouched."
   } else {
     $installedVersion = ConvertTo-VersionSafe $loaderItem.VersionInfo.ProductVersion
-    if ($installerVersion -and $installedVersion -and $installedVersion -ge $installerVersion) {
+    $exactVersionRequested = -not [string]::IsNullOrWhiteSpace($ReShadeVersion)
+    if ($installerVersion -and $installedVersion -and (($exactVersionRequested -and $installedVersion -eq $installerVersion) -or (-not $exactVersionRequested -and $installedVersion -ge $installerVersion))) {
       Write-Info "ReShade $installedVersion is already installed at $loaderPath."
+    } elseif ($exactVersionRequested -and $installedVersion -and $installedVersion -gt $installerVersion) {
+      Write-Info "Switching ReShade ($installedVersion -> $installerVersion) at $loaderPath..."
+      $setupArgs = "`"$gameExe`" --headless --api $Api --state update"
     } else {
       Write-Info "Updating ReShade ($installedVersion -> $installerVersion) at $loaderPath..."
       $setupArgs = "`"$gameExe`" --headless --api $Api --state update"
