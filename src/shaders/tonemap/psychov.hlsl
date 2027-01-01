@@ -5,5 +5,6 @@
 #include "./psychov/test22.hlsl"
 #include "./psychov/test30.hlsl"
 #include "./psychov/test35.hlsl"
+#include "./psychov/test39.hlsl"
 
 #endif  // RENODX_SHADERS_TONEMAP_PSYCHOV_HLSL_

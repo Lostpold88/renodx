@@ -50,30 +50,38 @@ float3 ToneMapLut(float3 untonemapped, float3 graded_sdr_encoded, Texture3D<floa
     peak_value = renodx::color::correct::Gamma(peak_value, true, 2.4f);
   }
 
-  float3 tonemapped = renodx::tonemap::psychov::psychotm_test30(
-      renodx::draw::ComputeUntonemappedGraded(untonemapped, graded_sdr, neutral_sdr),
-      peak_value,
-      RENODX_TONE_MAP_EXPOSURE,
-      RENODX_TONE_MAP_HIGHLIGHTS,
-      RENODX_TONE_MAP_SHADOWS,
-      RENODX_TONE_MAP_CONTRAST,
-      RENODX_TONE_MAP_SATURATION,
-      0.f,
-      100.f,
-      1.f,
-      1.f,
-      1,
-      vanilla_cone * (max(0.01f, RENODX_PSYCHOV_CONE_RESPONSE)),
-      float3(MID_GRAY, MID_GRAY, MID_GRAY),
-      float3(vanilla_mid_gray_out, vanilla_mid_gray_out, vanilla_mid_gray_out),
-      saturate(RENODX_PSYCHOV_GAMUT_COMPRESSION),
-      (int)RENODX_PSYCHOV_GAMUT_MODE,
-      1.f,
-      clamp(RENODX_PSYCHOV_COMPRESSION, 0.f, 2.f),
-      (int)RENODX_PSYCHOV_SOURCE_BOUNDARY);
+  const float3 graded_untonemapped = renodx::draw::ComputeUntonemappedGraded(untonemapped, graded_sdr, neutral_sdr);
+  float3 tonemapped = 0.f.xxx;
+  const bool input_finite = all((asuint(graded_untonemapped) & 0x7f800000u) != 0x7f800000u);
+  const float3 input_lms = mul(renodx::tonemap::psychov::PSYCHO39_BT709_TO_LMS, graded_untonemapped);
 
-  // psychotm_test30 has no blowout input (that slot is a placeholder), so apply it as the dechroma
-  tonemapped = renodx::color::grade::UserColorGrading(tonemapped, 1.f, 1.f, 1.f, 1.f, 1.f, RENODX_TONE_MAP_BLOWOUT, 0.f);
+  if (input_finite && (renodx::color::yf::from::LMS(input_lms) > 0.f)) {
+    tonemapped = renodx::tonemap::psychov::PsychoV39(
+        graded_untonemapped,
+        peak_value,
+        (int)RENODX_PSYCHOV_GAMUT_MODE,
+        saturate(RENODX_PSYCHOV_GAMUT_COMPRESSION),
+        vanilla_cone * max(0.01f, RENODX_PSYCHOV_CONE_RESPONSE),
+        clamp(RENODX_PSYCHOV_COMPRESSION, 0.f, 2.f),
+        RENODX_TONE_MAP_EXPOSURE,
+        max(0.f, RENODX_PSYCHOV39_FLARE),
+        max(RENODX_TONE_MAP_HIGHLIGHTS - 1.f, -0.99f),
+        max(RENODX_TONE_MAP_SHADOWS - 1.f, -0.99f),
+        max(RENODX_TONE_MAP_CONTRAST - 1.f, -0.99f),
+        saturate(RENODX_PSYCHOV39_CONE_BLEACH),
+        saturate(RENODX_PSYCHOV39_HUE_CLIP_STRENGTH),
+        (int)RENODX_PSYCHOV39_HUE_CLIP_GAMUT,
+        1.f,
+        float3(MID_GRAY, MID_GRAY, MID_GRAY),
+        float3(vanilla_mid_gray_out, vanilla_mid_gray_out, vanilla_mid_gray_out));
+
+    if (any((asuint(tonemapped) & 0x7f800000u) == 0x7f800000u)) {
+      tonemapped = 0.f.xxx;
+    }
+
+    tonemapped = renodx::color::grade::UserColorGrading(
+        tonemapped, 1.f, 1.f, 1.f, 1.f, RENODX_TONE_MAP_SATURATION, RENODX_TONE_MAP_BLOWOUT, 0.f);
+  }
   return renodx::draw::RenderIntermediatePass(tonemapped);
 }
 

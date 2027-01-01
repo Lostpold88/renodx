@@ -357,7 +357,7 @@ float4 main(
     graded_sdr = lerp(graded_sdr, blended, overlay_alpha);
   }
 
-  return float4(ApplyPsychoV35(untonemapped, graded_sdr, neutral_sdr, tonemapRange), 0.0f);
+  return float4(ApplyPsychoV39(untonemapped, graded_sdr, neutral_sdr, tonemapRange), 0.0f);
 }
 
 #endif  // SRC_GAMES_RE7_POSTPROCESS_WITH_TONEMAP_HLSLI_

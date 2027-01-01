@@ -1,6 +1,6 @@
 #version 450
 // Scene grade + soft shoulder + sRGB OETF, native input is linear HDR (RGBA16F) and output is the gamma-encoded UI canvas.
-// CUSTOM: Soft shoulder and OETF are replaced by PsychoV-35 when the tone mapper is not Vanilla.
+// CUSTOM: Soft shoulder and OETF are replaced by PsychoV-39 when the tone mapper is not Vanilla.
 #include "./shared.h"
 
 layout(local_size_x = 8, local_size_y = 8, local_size_z = 1) in;
@@ -116,8 +116,8 @@ void main() {
 
   // CUSTOM: Native look is scaled in from the ungraded scene, 1.0 is the original grade.
   // Keep negative BT.709 components (DCI-P3/BT.2020 colors from ColorGrading.Saturation > 1.0)
-  // for PsychoV-35 by clamping in BT.2020 instead of BT.709.
-  const bool use_psychov = (RENODX_TONE_MAP_TYPE == RENODX_TONE_MAP_TYPE_PSYCHOV35) && (mire.x == 0);
+  // for PsychoV-39 by clamping in BT.2020 instead of BT.709.
+  const bool use_psychov = (RENODX_TONE_MAP_TYPE == RENODX_TONE_MAP_TYPE_PSYCHOV39) && (mire.x == 0);
   float3 mapped = use_psychov
       ? renodx::color::bt709::from::BT2020(max(renodx::color::bt2020::from::BT709(graded), float3(0.0)))
       : max(graded, float3(0.0));
@@ -137,41 +137,34 @@ void main() {
     const float3 untonemapped = mapped;
     mapped = float3(0.f);
     const bool input_finite = all((asuint(untonemapped) & 0x7f800000u) != 0x7f800000u);
-    const float3 input_lms = mul(renodx::tonemap::psychov::PSYCHO35_BT709_TO_LMS_MAT, untonemapped);
-    const float3 anchor_lms = mul(renodx::tonemap::psychov::PSYCHO35_BT709_TO_LMS_MAT, float3(mid_gray));
+    const float3 input_lms = mul(renodx::tonemap::psychov::PSYCHO39_BT709_TO_LMS, untonemapped);
 
-    // PsychoV-35 conditioning requires finite input, positive physiological Yf, and positive unweighted LMS cone mean.
-    if (input_finite
-        && (renodx::color::yf::from::LMS(input_lms) > 0.f)
-        && (renodx::tonemap::psychov::psycho35_Mean(input_lms / anchor_lms) > 0.f)) {
-      mapped = renodx::tonemap::psychov::psychotm_test35(
+    if (input_finite && (renodx::color::yf::from::LMS(input_lms) > 0.f)) {
+      mapped = renodx::tonemap::psychov::PsychoV39(
           untonemapped,
           peak_value,
-          RENODX_TONE_MAP_EXPOSURE,
-          RENODX_TONE_MAP_HIGHLIGHTS,
-          RENODX_TONE_MAP_SHADOWS,
-          RENODX_TONE_MAP_CONTRAST,
-          RENODX_TONE_MAP_SATURATION,
-          1.f,
-          100.f,
-          1.f,
-          1.f,
-          0,
-          max(0.01f, RENODX_PSYCHOV_CONE_RESPONSE),
-          mid_gray,
-          mid_gray,
-          1.f,
           1,  // Gamut hull: always BT.2020
           1.f,
+          max(0.01f, RENODX_PSYCHOV_CONE_RESPONSE),
           0.f,
-          renodx::tonemap::psychov::PSYCHO35_SOURCE_BOUNDARY_BT709,
-          true);
+          RENODX_TONE_MAP_EXPOSURE,
+          max(0.f, RENODX_PSYCHOV39_FLARE),
+          max(RENODX_TONE_MAP_HIGHLIGHTS - 1.f, -0.99f),
+          max(RENODX_TONE_MAP_SHADOWS - 1.f, -0.99f),
+          max(RENODX_TONE_MAP_CONTRAST - 1.f, -0.99f),
+          saturate(RENODX_PSYCHOV39_CONE_BLEACH),
+          saturate(RENODX_PSYCHOV39_HUE_CLIP_STRENGTH),
+          int(RENODX_PSYCHOV39_HUE_CLIP_GAMUT),
+          1.f,
+          float3(mid_gray),
+          float3(mid_gray));
 
       if (any((asuint(mapped) & 0x7f800000u) == 0x7f800000u)) {
         mapped = float3(0.f);
       }
 
-      mapped = renodx::color::grade::UserColorGrading(mapped, 1.f, 1.f, 1.f, 1.f, 1.f, RENODX_TONE_MAP_BLOWOUT, 0.f);
+      mapped = renodx::color::grade::UserColorGrading(
+          mapped, 1.f, 1.f, 1.f, 1.f, RENODX_TONE_MAP_SATURATION, RENODX_TONE_MAP_BLOWOUT, 0.f);
     }
 
     // CUSTOM: The game is authored in BT.709. Saturated colors are pushed toward the BT.2020 gamut at constant

@@ -36,9 +36,9 @@ renodx::utils::settings::Settings settings = {
         .label = "Tone Mapper",
         .section = "Tone Mapping",
         .tooltip = "Sets the tone mapper type",
-        .labels = {"Vanilla", "PsychoV-30"},
+        .labels = {"Vanilla", "PsychoV-39"},
         .parse = [](float value) {
-          if (value == 1.f) return RENODX_TONE_MAP_TYPE_PSYCHOV30;
+          if (value == 1.f) return RENODX_TONE_MAP_TYPE_PSYCHOV39;
           return 0.f; },
     },
     new renodx::utils::settings::Setting{
@@ -91,7 +91,7 @@ renodx::utils::settings::Settings settings = {
         .tooltip = "PsychoV cone response. Higher is more contrast, 50 is neutral.",
         .min = 0.f,
         .max = 100.f,
-        .is_enabled = []() { return shader_injection.tone_map_type == RENODX_TONE_MAP_TYPE_PSYCHOV30; },
+        .is_enabled = []() { return shader_injection.tone_map_type == RENODX_TONE_MAP_TYPE_PSYCHOV39; },
         .parse = [](float value) { return value * 0.02f; },
     },
     new renodx::utils::settings::Setting{
@@ -101,9 +101,56 @@ renodx::utils::settings::Settings settings = {
         .default_value = 1.f,
         .label = "Gamut Hull",
         .section = "Tone Mapping",
-        .tooltip = "Gamut PsychoV-30 compresses colors into. BT.709 keeps the game's colors, BT.2020 allows wider colors.",
+        .tooltip = "Target gamut for PsychoV-39 compression. BT.709 keeps the game's colors, BT.2020 allows wider colors.",
         .labels = {"BT.709", "BT.2020"},
-        .is_enabled = []() { return shader_injection.tone_map_type == RENODX_TONE_MAP_TYPE_PSYCHOV30; },
+        .is_enabled = []() { return shader_injection.tone_map_type == RENODX_TONE_MAP_TYPE_PSYCHOV39; },
+    },
+    new renodx::utils::settings::Setting{
+        .key = "PsychoV39ConeBleach",
+        .binding = &shader_injection.psychov39_cone_bleach,
+        .default_value = 0.f,
+        .label = "Cone Bleach",
+        .section = "Tone Mapping",
+        .tooltip = "Blends per-cone Naka-Rushton bleaching in PsychoV-39.",
+        .min = 0.f,
+        .max = 100.f,
+        .is_enabled = []() { return shader_injection.tone_map_type == RENODX_TONE_MAP_TYPE_PSYCHOV39; },
+        .parse = [](float value) { return value * 0.01f; },
+    },
+    new renodx::utils::settings::Setting{
+        .key = "PsychoV39Flare",
+        .binding = &shader_injection.psychov39_flare,
+        .default_value = 0.f,
+        .label = "Flare",
+        .section = "Tone Mapping",
+        .tooltip = "Viewing-flare black cutout in PsychoV-39.",
+        .min = 0.f,
+        .max = 100.f,
+        .is_enabled = []() { return shader_injection.tone_map_type == RENODX_TONE_MAP_TYPE_PSYCHOV39; },
+        .parse = [](float value) { return value * 0.0005f; },
+    },
+    new renodx::utils::settings::Setting{
+        .key = "PsychoV39HueClipStrength",
+        .binding = &shader_injection.psychov39_hue_clip_strength,
+        .default_value = 0.f,
+        .label = "Hue Clip Emulation",
+        .section = "Tone Mapping",
+        .tooltip = "Luminance-preserving hue-clip emulation strength in PsychoV-39.",
+        .min = 0.f,
+        .max = 100.f,
+        .is_enabled = []() { return shader_injection.tone_map_type == RENODX_TONE_MAP_TYPE_PSYCHOV39; },
+        .parse = [](float value) { return value * 0.01f; },
+    },
+    new renodx::utils::settings::Setting{
+        .key = "PsychoV39HueClipGamut",
+        .binding = &shader_injection.psychov39_hue_clip_gamut,
+        .value_type = renodx::utils::settings::SettingValueType::INTEGER,
+        .default_value = 0.f,
+        .label = "Hue Clip Gamut",
+        .section = "Tone Mapping",
+        .tooltip = "Gamut used for hue-clip emulation in PsychoV-39.",
+        .labels = {"AP1", "BT.709", "BT.2020"},
+        .is_enabled = []() { return shader_injection.tone_map_type == RENODX_TONE_MAP_TYPE_PSYCHOV39; },
     },
     new renodx::utils::settings::Setting{
         .key = "ColorGradeScene",
@@ -139,6 +186,10 @@ void OnPresetOff() {
       {"GammaCorrection", 0.f},
       {"PsychoVConeResponse", 50.f},
       {"PsychoVGamutHull", 1.f},
+      {"PsychoV39ConeBleach", 0.f},
+      {"PsychoV39Flare", 0.f},
+      {"PsychoV39HueClipStrength", 0.f},
+      {"PsychoV39HueClipGamut", 0.f},
       {"ColorGradeScene", 100.f},
   });
 }
@@ -222,8 +273,10 @@ BOOL APIENTRY DllMain(HMODULE h_module, DWORD fdw_reason, LPVOID lpv_reserved) {
         shader_injection.psychov_gamut_compression = 1.f;
         shader_injection.psychov_compression = 1.f;
         shader_injection.psychov_cone_response = 1.f;
-        // Fixed BT.2020 source gamut (PSYCHO30_SOURCE_BOUNDARY_BT2020)
-        shader_injection.psychov_source_boundary = 2.f;
+        shader_injection.psychov39_cone_bleach = 0.f;
+        shader_injection.psychov39_flare = 0.f;
+        shader_injection.psychov39_hue_clip_strength = 0.f;
+        shader_injection.psychov39_hue_clip_gamut = 0.f;
 
         initialized = true;
       }

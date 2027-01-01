@@ -1,7 +1,7 @@
 #ifndef SRC_DETROIT_SHARED_H_
 #define SRC_DETROIT_SHARED_H_
 
-#define RENODX_TONE_MAP_TYPE_PSYCHOV35 8.f
+#define RENODX_TONE_MAP_TYPE_PSYCHOV39 9.f
 
 // Must be 32bit aligned
 struct ShaderInjectData {
@@ -18,6 +18,10 @@ struct ShaderInjectData {
   float tone_map_blowout;
   float gamma_correction;
   float psychov_cone_response;
+  float psychov39_cone_bleach;
+  float psychov39_flare;
+  float psychov39_hue_clip_strength;
+  float psychov39_hue_clip_gamut;
   float custom_gamut_expansion;
   float custom_film_grain;
 };
@@ -45,7 +49,11 @@ PushData gPush;
 #define RENODX_TONE_MAP_SATURATION      shader_injection.tone_map_saturation
 #define RENODX_TONE_MAP_BLOWOUT         shader_injection.tone_map_blowout
 #define RENODX_COLOR_GRADE_STRENGTH     shader_injection.color_grade_strength
-#define RENODX_PSYCHOV_CONE_RESPONSE    shader_injection.psychov_cone_response
+#define RENODX_PSYCHOV_CONE_RESPONSE       shader_injection.psychov_cone_response
+#define RENODX_PSYCHOV39_CONE_BLEACH       shader_injection.psychov39_cone_bleach
+#define RENODX_PSYCHOV39_FLARE             shader_injection.psychov39_flare
+#define RENODX_PSYCHOV39_HUE_CLIP_STRENGTH shader_injection.psychov39_hue_clip_strength
+#define RENODX_PSYCHOV39_HUE_CLIP_GAMUT    shader_injection.psychov39_hue_clip_gamut
 #define CUSTOM_GAMUT_EXPANSION          shader_injection.custom_gamut_expansion
 #define CUSTOM_FILM_GRAIN               shader_injection.custom_film_grain
 

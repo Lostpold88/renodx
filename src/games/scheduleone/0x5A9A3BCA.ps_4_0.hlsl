@@ -142,7 +142,7 @@ void main(
     if (use_hdr) {
       // Schedule I URP LUT builder (0x9B213AF8) applies no tonemapper, so identity (anchor 0.18, cone 1.0) matches vanilla midgray.
       const float3 graded_hdr = lerp(untonemapped, r0.xyz, RENODX_COLOR_GRADE_STRENGTH);
-      o0.xyz = ApplyPsychoV35(graded_hdr, MID_GRAY, 1.f);
+      o0.xyz = ApplyPsychoV39(graded_hdr, MID_GRAY, 1.f);
     } else {
       // Emulate original r8g8b8a8_unorm_srgb render-target clamp in Vanilla mode.
       float3 vanilla_color = saturate(r0.xyz);

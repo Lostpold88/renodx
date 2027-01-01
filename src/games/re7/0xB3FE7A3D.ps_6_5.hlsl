@@ -22,5 +22,5 @@ float4 main(
   float3 untonemapped = HDRImage.Load(int3(uint(SV_Position.x), uint(SV_Position.y), 0)).rgb * Exposure;
   float3 neutral_sdr = VanillaReinhard(untonemapped, tonemapRange);
 
-  return float4(ApplyPsychoV35(untonemapped, neutral_sdr, neutral_sdr, tonemapRange), 1.0f);
+  return float4(ApplyPsychoV39(untonemapped, neutral_sdr, neutral_sdr, tonemapRange), 1.0f);
 }

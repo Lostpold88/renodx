@@ -1,0 +1,24 @@
+{
+  "$schema": "https://cdn.jsdelivr.net/gh/clshortfuse/renodx/renodx-metadata-schema.json",
+  "id": "nightshiftarchive4",
+  "title": "Nightshift Archive 4",
+  "status": "wip",
+  "summary": "Fixes native Unity URP HDR10 highlight skew, post-tonemap 5-bit posterization, BT.601/BT.709 color-space mismatches, and upgrades R11G11B10F render targets to RGBA16F.",
+  "tags": [
+    "hdr10",
+    "unity",
+    "d3d12"
+  ],
+  "deploy": {
+    "game_exe": "Nightshift Archive 4.exe",
+    "process_name": "Nightshift Archive 4",
+    "api": "d3d12",
+    "architecture": "x64",
+    "reshade_preferred_name": "dxgi.dll",
+    "detection": {
+      "default_install_paths": [
+        "C:\\Users\\Leopold\\Downloads\\Spiel\\Nightshift Archive 4"
+      ]
+    }
+  }
+}

@@ -1,7 +1,7 @@
 #ifndef SRC_GAMES_RE7_SHARED_H_
 #define SRC_GAMES_RE7_SHARED_H_
 
-#define RENODX_TONE_MAP_TYPE_PSYCHOV35 8.f
+#define RENODX_TONE_MAP_TYPE_PSYCHOV39 9.f
 
 // Must be 32bit aligned
 // Should be 4x32
@@ -21,8 +21,11 @@ struct ShaderInjectData {
   float psychov_gamut_compression;
   float psychov_compression;
   float psychov_cone_response;
-  float psychov_source_boundary;
   float psychov_gamut_mode;
+  float psychov39_cone_bleach;
+  float psychov39_flare;
+  float psychov39_hue_clip_strength;
+  float psychov39_hue_clip_gamut;
   float custom_film_grain;
   float custom_vignette;
   float custom_gamut_expansion;
@@ -54,9 +57,12 @@ cbuffer shader_injection : register(b13) {
 #define RENODX_SWAP_CHAIN_DECODING       renodx::draw::ENCODING_NONE
 #define RENODX_PSYCHOV_GAMUT_COMPRESSION shader_injection.psychov_gamut_compression
 #define RENODX_PSYCHOV_COMPRESSION       shader_injection.psychov_compression
-#define RENODX_PSYCHOV_CONE_RESPONSE     shader_injection.psychov_cone_response
-#define RENODX_PSYCHOV_SOURCE_BOUNDARY   shader_injection.psychov_source_boundary
-#define RENODX_PSYCHOV_GAMUT_MODE        shader_injection.psychov_gamut_mode
+#define RENODX_PSYCHOV_CONE_RESPONSE       shader_injection.psychov_cone_response
+#define RENODX_PSYCHOV_GAMUT_MODE          shader_injection.psychov_gamut_mode
+#define RENODX_PSYCHOV39_CONE_BLEACH       shader_injection.psychov39_cone_bleach
+#define RENODX_PSYCHOV39_FLARE             shader_injection.psychov39_flare
+#define RENODX_PSYCHOV39_HUE_CLIP_STRENGTH shader_injection.psychov39_hue_clip_strength
+#define RENODX_PSYCHOV39_HUE_CLIP_GAMUT    shader_injection.psychov39_hue_clip_gamut
 #define CUSTOM_FILM_GRAIN                shader_injection.custom_film_grain
 #define CUSTOM_VIGNETTE                  shader_injection.custom_vignette
 #define CUSTOM_GAMUT_EXPANSION           shader_injection.custom_gamut_expansion
