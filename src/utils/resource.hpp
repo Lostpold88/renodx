@@ -913,9 +913,9 @@ inline std::optional<ResourceUploadSignature> BuildUploadSignature(
   const auto row_pitch = data.row_pitch != 0u
                              ? data.row_pitch
                              : reshade::api::format_row_pitch(desc.texture.format, width);
-  const auto slice_pitch = data.slice_pitch != 0u
-                               ? data.slice_pitch
-                               : reshade::api::format_slice_pitch(desc.texture.format, row_pitch, height);
+  // IsUploadSignatureTrackable only allows texture_2d. D3D11 ignores
+  // SysMemSlicePitch for 2D textures, so derive the slice size from row_pitch.
+  const auto slice_pitch = reshade::api::format_slice_pitch(desc.texture.format, row_pitch, height);
   if (slice_pitch == 0u) return std::nullopt;
 
   return ResourceUploadSignature{

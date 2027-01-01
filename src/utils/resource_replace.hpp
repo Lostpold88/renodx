@@ -162,9 +162,12 @@ inline std::uint32_t GetEffectiveSlicePitch(
   const auto level = subresource % levels;
   const auto height = std::max<std::uint32_t>(destination_desc.texture.height >> level, 1u);
   const auto row_pitch = GetEffectiveRowPitch(destination_desc, source_data, subresource);
-  return source_data.slice_pitch != 0u
-             ? source_data.slice_pitch
-             : reshade::api::format_slice_pitch(destination_desc.texture.format, row_pitch, height);
+  // D3D11 ignores SysMemSlicePitch for 1D/2D textures, so games may leave
+  // unrelated or oversized values there. Only trust slice_pitch for 3D textures.
+  if (destination_desc.type == reshade::api::resource_type::texture_3d && source_data.slice_pitch != 0u) {
+    return source_data.slice_pitch;
+  }
+  return reshade::api::format_slice_pitch(destination_desc.texture.format, row_pitch, height);
 }
 
 template <typename T>

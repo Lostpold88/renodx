@@ -1516,6 +1516,10 @@ void RenderTextureReplaceabilityCell(
   // Runtime/live hotswap stays with resource clone tools so create-time replacement is deterministic.
   if (context.upload_path != renodx::utils::resource::replace::UploadPath::CREATE_RESOURCE) return false;
   if (context.dest_subresource != 0u) return false;
+  {
+    std::shared_lock lock(boot_texture_cache_mutex);
+    if (boot_texture_cache.empty()) return false;
+  }
   if (context.update_box != nullptr) {
     const auto width = static_cast<std::uint32_t>(context.update_box->right - context.update_box->left);
     const auto height = static_cast<std::uint32_t>(context.update_box->bottom - context.update_box->top);
