@@ -184,8 +184,10 @@ void main(
     r1.z = dot(float3(-0.0117062014, -0.264827281, 1.27643752), r0.xyz);
   }
 
+  // CUSTOM: apply RenoDX color grading controls (matches colorgrade_0xAC97EF3A).
   if (TONE_MAP_TYPE != 0.f) {
     r1.rgb = ApplyLuminanceAndPurityGradingBT709(r1.rgb,
+                                                 RENODX_TONE_MAP_EXPOSURE,
                                                  RENODX_TONE_MAP_HIGHLIGHTS,
                                                  RENODX_TONE_MAP_SHADOWS,
                                                  RENODX_TONE_MAP_CONTRAST,

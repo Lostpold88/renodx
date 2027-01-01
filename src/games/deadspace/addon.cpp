@@ -17,10 +17,8 @@
 #include "../../mods/shader.hpp"
 #include "../../utils/date.hpp"
 #include "../../utils/settings.hpp"
-#include "shared.h"
-#if DEADSPACE_FORCE_HDR10
 #include "../../utils/swapchain.hpp"
-#endif
+#include "shared.h"
 #include "pipeline_layouts.hpp"
 #include "resource_upgrades.hpp"
 
@@ -29,6 +27,8 @@ namespace {
 ShaderInjectData shader_injection;
 
 std::atomic_bool tone_map_lut_invalidated = false;
+std::atomic_bool output_mode_restart_required = false;
+renodx::utils::settings::Setting* output_mode_setting = nullptr;
 float applied_tone_map_type = 1.f;
 float applied_peak_nits = 1000.f;
 float applied_override_game_brightness = 0.f;
@@ -108,11 +108,10 @@ bool ShouldInjectShaderCBuffer(
   return allow_injection;
 }
 
-#if DEADSPACE_FORCE_HDR10
 bool OnCreateSwapchain(reshade::api::device_api device_api, reshade::api::swapchain_desc& desc, void* /*hwnd*/) {
-  if (device_api != reshade::api::device_api::d3d12 || desc.back_buffer.texture.format != reshade::api::format::r16g16b16a16_float) {
-    return false;
-  }
+  if (device_api != reshade::api::device_api::d3d12) return false;
+  if (output_mode_setting == nullptr || output_mode_setting->GetValue() == 0.f) return false;
+  if (desc.back_buffer.texture.format != reshade::api::format::r16g16b16a16_float) return false;
 
   desc.back_buffer.texture.format = reshade::api::format::r10g10b10a2_unorm;
   return true;
@@ -122,11 +121,13 @@ void OnInitSwapchain(reshade::api::swapchain* swapchain, bool /*resize*/) {
   if (swapchain->get_device()->get_api() != reshade::api::device_api::d3d12) return;
 
   const auto back_buffer_desc = swapchain->get_device()->get_resource_desc(swapchain->get_current_back_buffer());
-  if (back_buffer_desc.texture.format != reshade::api::format::r10g10b10a2_unorm) return;
-
-  renodx::utils::swapchain::ChangeColorSpace(swapchain, reshade::api::color_space::hdr10_st2084);
+  if (back_buffer_desc.texture.format == reshade::api::format::r10g10b10a2_unorm) {
+    shader_injection.output_mode = 1.f;
+    renodx::utils::swapchain::ChangeColorSpace(swapchain, reshade::api::color_space::hdr10_st2084);
+  } else {
+    shader_injection.output_mode = 0.f;
+  }
 }
-#endif
 
 renodx::utils::settings::Settings settings = {
     new renodx::utils::settings::Setting{
@@ -343,6 +344,28 @@ renodx::utils::settings::Settings settings = {
 //   .max = 100.f,
 //   .parse = [](float value) { return value * 0.01f; },
 // },
+    new renodx::utils::settings::Setting{
+        .value_type = renodx::utils::settings::SettingValueType::TEXT,
+        .label = "WARNING: Output mode changes require a restart to apply.",
+        .section = "Advanced",
+        .tint = 0xFF3B30,
+        .is_visible = []() { return output_mode_restart_required.load(std::memory_order_relaxed); },
+        .is_sticky = true,
+    },
+    output_mode_setting = new renodx::utils::settings::Setting{
+        .key = "OutputMode",
+        .value_type = renodx::utils::settings::SettingValueType::INTEGER,
+        .default_value = 1.f,
+        .label = "Output Mode",
+        .section = "Advanced",
+        .labels = {"scRGB", "HDR10"},
+        .on_change_value = [](float previous, float current) {
+          if (previous != current) {
+            output_mode_restart_required.store(true, std::memory_order_relaxed);
+          }
+        },
+        .is_global = true,
+    },
 #if DEADSPACE_ENABLE_RESOURCE_UPGRADES
     deadspace::resource_upgrades::CreateRestartWarningSetting(),
     deadspace::resource_upgrades::CreateSetting(),
@@ -407,7 +430,7 @@ renodx::utils::settings::Settings settings = {
 void OnPresetOff() {
   renodx::utils::settings::UpdateSettings({
       {"ToneMapType", 0.f},
-      {"ToneMapPeakNits", 10000.f},
+      {"ToneMapPeakNits", 1000.f},
       {"OverrideGameBrightness", 0.f},
       {"ToneMapGameNits", 152.32879f},
       {"ToneMapWorkingColorSpace", 0.f},
@@ -459,20 +482,18 @@ BOOL APIENTRY DllMain(HMODULE h_module, DWORD fdw_reason, LPVOID lpv_reserved) {
         initialized = true;
       }
 
-#if DEADSPACE_FORCE_HDR10
       reshade::register_event<reshade::addon_event::create_swapchain>(OnCreateSwapchain);
       reshade::register_event<reshade::addon_event::init_swapchain>(OnInitSwapchain);
-#endif
+      renodx::utils::swapchain::Use(fdw_reason);
 #if DEADSPACE_ENABLE_RESOURCE_UPGRADES
       deadspace::resource_upgrades::Register();
 #endif
 
       break;
     case DLL_PROCESS_DETACH:
-#if DEADSPACE_FORCE_HDR10
       reshade::unregister_event<reshade::addon_event::create_swapchain>(OnCreateSwapchain);
       reshade::unregister_event<reshade::addon_event::init_swapchain>(OnInitSwapchain);
-#endif
+      renodx::utils::swapchain::Use(fdw_reason);
 #if DEADSPACE_ENABLE_RESOURCE_UPGRADES
       deadspace::resource_upgrades::Unregister();
 #endif

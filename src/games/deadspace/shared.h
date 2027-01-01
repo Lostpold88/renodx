@@ -5,10 +5,6 @@
 #define DEADSPACE_ENABLE_RESOURCE_UPGRADES 1
 #endif
 
-#ifndef DEADSPACE_FORCE_HDR10
-#define DEADSPACE_FORCE_HDR10 0
-#endif
-
 struct ShaderInjectData {
   float tone_map_type;
   float tone_map_exposure;
@@ -30,6 +26,7 @@ struct ShaderInjectData {
   float custom_bloom;
   float custom_grain_type;
   float custom_grain_strength;
+  float output_mode;  // 0 - scRGB, 1 - HDR10
 };
 
 #ifndef __cplusplus
@@ -74,6 +71,7 @@ cbuffer shader_injection : register(b13) {
 #define CUSTOM_BLOOM                         shader_injection.custom_bloom
 #define CUSTOM_GRAIN_TYPE                    shader_injection.custom_grain_type
 #define CUSTOM_GRAIN_STRENGTH                shader_injection.custom_grain_strength
+#define RENODX_OUTPUT_MODE                   shader_injection.output_mode  // 0 - scRGB, 1 - HDR10
 
 #include "../../shaders/renodx.hlsl"
 

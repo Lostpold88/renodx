@@ -271,11 +271,12 @@ void main(
   o0.rgb /= 80.f;
 #endif
 
-#if DEADSPACE_FORCE_HDR10
-  o0.rgb = renodx::color::bt2020::from::BT709(o0.rgb);
-  o0.rgb *= 80.f;
-  o0.rgb = renodx::color::pq::EncodeSafe(o0.rgb, 1.f);
-#endif
+  // CUSTOM: encode linear scRGB (1.0 == 80 nits) to BT.2020 HDR10 PQ when HDR10 output is active.
+  if (RENODX_OUTPUT_MODE != 0.f) {
+    o0.rgb = renodx::color::bt2020::from::BT709(o0.rgb);
+    o0.rgb *= 80.f;
+    o0.rgb = renodx::color::pq::EncodeSafe(o0.rgb, 1.f);
+  }
 
   return;
 }
